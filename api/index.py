@@ -202,31 +202,37 @@ def health():
 
 @app.get("/api/selftest")
 def selftest():
-    """Which Google calls actually work from here. No secrets: only the kind of
-    error and its first line, with anything key-shaped removed."""
-    import traceback
+    """Which exact call shapes work from here, and how fast. No secrets: only
+    the kind of error and its first line, with anything key-shaped removed."""
+    from google import genai
 
     def safe(exc: Exception) -> str:
-        text = f"{type(exc).__name__}: {exc}"
-        return re.sub(r"AIza[\w-]+", "[key]", text)[:400]
+        return re.sub(r"AIza[\w-]+", "[key]", f"{type(exc).__name__}: {exc}")[:300]
 
-    out: dict[str, Any] = {"model": gemini.MODEL, "fallback": gemini.FALLBACK,
-                           "decision_model": gemini.DECISION,
-                           "key_present": bool(os.environ.get("GEMINI_API_KEY"))}
     tiny = {"type": "object", "required": ["word"], "properties": {"word": {"type": "string"}}}
-    for label, fn in (
-        ("interactions_schema_low", lambda: gemini._ask("Reply in JSON.", "Say hello.", tiny, "low")),
-        ("interactions_schema_default", lambda: gemini._ask("Reply in JSON.", "Say hello.", tiny, "medium")),
-        ("decisions", lambda: gemini.phrases("Cats are tall.", [{"text": "Cats", "role": "who"},
-                                             {"text": "are tall", "role": "claim"}],
-                                             [{"name": "n", "did": "d", "verdict": "broke", "note": "gone", "after": None}])),
-    ):
+    key = os.environ.get("GEMINI_API_KEY", "")
+    client = genai.Client(api_key=key, http_options={"timeout": 9000})
+    json_format = {"type": "text", "mime_type": "application/json", "schema": tiny}
+
+    def shapes():
+        for model in ("gemini-helium", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash"):
+            yield f"{model} plain", lambda m=model: client.interactions.create(
+                model=m, input="Say hello.", store=False).output_text
+            yield f"{model} json", lambda m=model: client.interactions.create(
+                model=m, input="Say hello in JSON.", store=False, response_format=json_format).output_text
+            yield f"{model} json+thinking", lambda m=model: client.interactions.create(
+                model=m, input="Say hello in JSON.", store=False, response_format=json_format,
+                generation_config={"thinking_level": "low"}).output_text
+        yield "gemini-helium generate_content", lambda: client.models.generate_content(
+            model="gemini-helium", contents="Say hello.").text
+
+    out: dict[str, Any] = {"key_present": bool(key), "timeout_ms": 9000}
+    for label, call in shapes():
         started = time.time()
         try:
-            out[label] = {"ok": True, "got": str(fn())[:200], "seconds": round(time.time() - started, 1)}
+            out[label] = {"ok": True, "got": str(call())[:80], "s": round(time.time() - started, 1)}
         except Exception as exc:                      # noqa: BLE001 - this endpoint exists to report them
-            out[label] = {"ok": False, "error": safe(exc), "seconds": round(time.time() - started, 1),
-                          "where": traceback.format_exc().strip().splitlines()[-2].strip()[:200]}
+            out[label] = {"ok": False, "error": safe(exc), "s": round(time.time() - started, 1)}
     return out
 
 
