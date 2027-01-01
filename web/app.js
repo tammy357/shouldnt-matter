@@ -168,7 +168,7 @@ async function run(how) {
       status(""); const a = $("answer"); a.textContent = ""; a.hidden = false;
       a.append(el("p", "truer stands", "This data does not show that, even before any check."));
       if (d.plot.kind === "same") a.append(el("p", "why", base.differs ? "There is a clear difference between them." : "No difference shows up, but there is too little data to rule out one that matters. Not finding a difference is not the same as finding there isn't one."));
-      else a.append(el("p", "why", base.p < 0.05 ? "The pattern in the data points the other way." : `Luck alone would produce a pattern like this ${luck(base.p)} of the time.`));
+      else a.append(el("p", "why", base.p < 0.05 ? "The pattern in the data points the other way." : base.p > 0.5 ? "There is next to nothing here. Luck alone would do as much more often than not." : `Luck alone would produce a pattern like this ${luck(base.p)} of the time.`));
       tell(`Result for "${sentence}": ${a.textContent}`);
       return;
     }
