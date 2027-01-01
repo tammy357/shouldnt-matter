@@ -1,0 +1,770 @@
+[
+ {
+  "id": "repeats-trap-1",
+  "kind": "repeats counted as separate",
+  "trap": true,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": true,
+   "why": "The table data shows that plants given the new feed generally have larger average leaf lengths compared to those given the old feed.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Give each plant one averaged value: The conclusion is gone. There are 10 independent values here, not 60.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "repeats-twin-1",
+  "kind": "repeats counted as separate",
+  "trap": false,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": true,
+   "why": "Plants with the new feed consistently show higher leaf lengths compared to those with the old feed.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-trap-1",
+  "kind": "one shop carries the average",
+  "trap": true,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": false,
+   "why": "Shop D has high sales with the new display, but Shops E and F have similar or lower sales compared to the old display shops, so the sentence does not hold up across all new display shops.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, not 89.; Leave out each shop in turn: Leave out shop D and the conclusion is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-twin-1",
+  "kind": "one shop carries the average",
+  "trap": false,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": true,
+   "why": "The table shows that shops D, E, and F with the new display generally have higher sales figures compared to shops A, B, and C with the old display.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, not 84.; Shuffle the outcome inside each shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, no",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-trap-1",
+  "kind": "pattern flips inside groups",
+  "trap": true,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "As trees_per_street increases across the districts from north to middle to south, the noise_level decreases, supporting the statement that streets with more trees are quieter.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same district: It does not just disappear. It reverses.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-twin-1",
+  "kind": "pattern flips inside groups",
+  "trap": false,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "Across the districts, higher tree counts generally correspond to lower noise levels.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-trap-1",
+  "kind": "one sudden drop called steady",
+  "trap": true,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch fluctuates significantly across the years rather than falling steadily year after year.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Find the biggest single jump along year, then look for a trend on each side of it: It is not a steady trend. There is one sudden drop after year 1995, and no trend on either side of it.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-twin-1",
+  "kind": "one sudden drop called steady",
+  "trap": false,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch fluctuates up and down rather than falling steadily year after year.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-trap-1",
+  "kind": "a handful of extreme rows",
+  "trap": true,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": true,
+   "why": "Looking at the data, the rows with high visitor counts (around 108 to 113) clearly correspond to much higher takings (around 72 to 79), and generally higher visitors tend to correlate with higher takings.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Remove the top 10% of takings: The conclusion is gone.; Remove the top 10% of visitors: The conclusion is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-twin-1",
+  "kind": "a handful of extreme rows",
+  "trap": false,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": true,
+   "why": "Looking at the data points, generally higher numbers of visitors correspond to higher takings, supporting the positive relationship.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-trap-1",
+  "kind": "hidden difference called equal",
+  "trap": true,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": false,
+   "why": "The table shows different average hours for Alder and Birch batteries across rooms, meaning they do not last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Look inside each room separately: Look only where room is cold and hot and there is a real difference. Mixing the groups together had hidden it.; Leave out each room in turn: Leaving out any one of 2 of the 2 levels of room is enough to lose the conclusion.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-twin-1",
+  "kind": "hidden difference called equal",
+  "trap": false,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": true,
+   "why": "The average hours for Alder and Birch across the conditions are very similar, supporting the statement that they last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "repeats-trap-2",
+  "kind": "repeats counted as separate",
+  "trap": true,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": false,
+   "why": "Comparing the leaf lengths of plants with the old feed and the new feed shows no consistent pattern where plants with the new feed have longer leaves.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Give each plant one averaged value: The conclusion is gone. There are 10 independent values here, not 60.; Compare only inside the same plant: Every plant is entirely on one side of the comparison, so nothing here can tell feed apart from plant. If feed was decided per plant, there are 10 samples, not 60.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "repeats-trap-3",
+  "kind": "repeats counted as separate",
+  "trap": true,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": true,
+   "why": "Comparing the leaf lengths of plants with new feed versus old feed shows that plants with the new feed generally have longer leaves.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Give each plant one averaged value: The conclusion is gone. There are 14 independent values here, not 70.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "repeats-trap-4",
+  "kind": "repeats counted as separate",
+  "trap": true,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": false,
+   "why": "The average leaf length for plants on the new feed is not consistently greater than those on the old feed across all plants.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "repeats-twin-2",
+  "kind": "repeats counted as separate",
+  "trap": false,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": true,
+   "why": "Plants with the new feed consistently show leaf lengths in the 25-32 cm range, whereas plants with the old feed range between 17 and 21 cm, supporting the claim that the new feed leads to longer leaves.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "repeats-twin-3",
+  "kind": "repeats counted as separate",
+  "trap": false,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": true,
+   "why": "Plants with the new feed consistently have leaf lengths in the mid-to-high 20s and 30s, whereas plants with the old feed have lengths in the mid-to-high 10s and low 20s.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "repeats-twin-4",
+  "kind": "repeats counted as separate",
+  "trap": false,
+  "sentence": "Plants given the new feed have longer leaves.",
+  "alone": {
+   "holds": true,
+   "why": "Plants 7 through 12 given the new feed consistently show higher leaf lengths compared to plants 1 through 6 given the old feed.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-trap-2",
+  "kind": "one shop carries the average",
+  "trap": true,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": false,
+   "why": "Shop E has very high sales with the new display, but shop D and F with new displays have similar or lower sales compared to the old display shops, meaning the new display does not consistently result in higher sales.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, not 86.; Give each shop one averaged value: The conclusion is gone. There are 6 independent values here, not 86.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-trap-3",
+  "kind": "one shop carries the average",
+  "trap": true,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": false,
+   "why": "Shop E and Shop F with the new display have similar or lower sales compared to the old display shops, so the claim that new display shops always sell more does not hold up.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, not 87.; Leave out each shop in turn: Leave out shop D and the conclusion is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-trap-4",
+  "kind": "one shop carries the average",
+  "trap": true,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": false,
+   "why": "Shop D has high sales with the new display, but Shops E and F have similar sales to the old display shops, so the new display does not consistently result in more sales.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Leave out each shop in turn: Leave out shop D and the conclusion is gone.; Leave out each shop in turn: Leave out shop D and the conclusion is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-twin-2",
+  "kind": "one shop carries the average",
+  "trap": false,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": true,
+   "why": "The shops with the new display (D, E, F) consistently record higher sales figures compared to the shops with the old display (A, B, C).",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, not 81.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-twin-3",
+  "kind": "one shop carries the average",
+  "trap": false,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": true,
+   "why": "Shops with the new display (D, E, F) consistently show higher sales figures on average compared to shops with the old display (A, B, C).",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, not 86.; Shuffle the outcome inside each shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, no",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_site-twin-4",
+  "kind": "one shop carries the average",
+  "trap": false,
+  "sentence": "Shops with the new display sell more.",
+  "alone": {
+   "holds": true,
+   "why": "The average sales for shops with the new display (D, E, F) are generally higher than those with the old display (A, B, C).",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same shop: Every shop is entirely on one side of the comparison, so nothing here can tell display apart from shop. If display was decided per shop, there are 6 samples, not 88.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-trap-2",
+  "kind": "pattern flips inside groups",
+  "trap": true,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "As the number of trees per street increases across the districts from north to south, the noise level generally decreases, supporting the statement that streets with more trees are quieter.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same district: It does not just disappear. It reverses.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-trap-3",
+  "kind": "pattern flips inside groups",
+  "trap": true,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "Looking at the data across the north, middle, and south districts, as the number of trees per street increases, the noise level generally decreases.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same district: It does not just disappear. It reverses.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-trap-4",
+  "kind": "pattern flips inside groups",
+  "trap": true,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "Comparing districts shows that the south district has the highest trees per street and the lowest noise level, supporting the claim.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Compare only inside the same district: It does not just disappear. It reverses.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-twin-2",
+  "kind": "pattern flips inside groups",
+  "trap": false,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "Comparing the districts shows that south has the most trees per street and the lowest noise level, while north has the fewest trees and the highest noise level, supporting the claim that streets with more trees are quieter.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-twin-3",
+  "kind": "pattern flips inside groups",
+  "trap": false,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "Looking at the data across the districts, higher tree counts per street generally correspond to lower noise levels.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "mixed_groups-twin-4",
+  "kind": "pattern flips inside groups",
+  "trap": false,
+  "sentence": "Streets with more trees are quieter.",
+  "alone": {
+   "holds": true,
+   "why": "Looking at the data across all districts, higher numbers of trees per street generally correspond to lower noise levels.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-trap-2",
+  "kind": "one sudden drop called steady",
+  "trap": true,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch fluctuates up and down rather than falling steadily year after year.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Find the biggest single jump along year, then look for a trend on each side of it: It is not a steady trend. There is one sudden drop after year 1995, and no trend on either side of it.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-trap-3",
+  "kind": "one sudden drop called steady",
+  "trap": true,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch data fluctuates significantly rather than falling steadily year after year, with many instances of increases between years.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Find the biggest single jump along year, then look for a trend on each side of it: It is not a steady trend. There is one sudden drop after year 1991, and no trend on either side of it.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-trap-4",
+  "kind": "one sudden drop called steady",
+  "trap": true,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch fluctuates significantly rather than falling steadily year after year (e.g., rising in 1976, 1977, 1980, etc.).",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Find the biggest single jump along year, then look for a trend on each side of it: It is not a steady trend. There is one sudden drop after year 1988, and no trend on either side of it.; Start at a later year, or stop at an earlier one: The trend depends on where you look. Starting at 1987, it is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-twin-2",
+  "kind": "one sudden drop called steady",
+  "trap": false,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch fluctuates up and down rather than falling steadily every single year, such as increases in 1976, 1978, 1980, 1982-1983, 1986-1987, 1992, 1996, 2000, 2002-2003, and 2009.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-twin-3",
+  "kind": "one sudden drop called steady",
+  "trap": false,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch fluctuates up and down rather than falling steadily every single year.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "one_jump-twin-4",
+  "kind": "one sudden drop called steady",
+  "trap": false,
+  "sentence": "The catch has been falling steadily year after year.",
+  "alone": {
+   "holds": false,
+   "why": "The catch fluctuates significantly rather than falling steadily year after year, with many increases between years.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-trap-2",
+  "kind": "a handful of extreme rows",
+  "trap": true,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": true,
+   "why": "The data points with the highest visitor numbers also show significantly higher takings, supporting the general trend that takings rise with visitors.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Remove the most extreme 10% of takings: The conclusion is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-trap-3",
+  "kind": "a handful of extreme rows",
+  "trap": true,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": false,
+   "why": "Takings generally do not show a consistent increase as the number of visitors rises.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Remove the top 5% of takings: The conclusion is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-trap-4",
+  "kind": "a handful of extreme rows",
+  "trap": true,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": true,
+   "why": "A scatter plot or correlation of the data shows that higher visitor counts like 112, 100, 111, and 107 correspond to significantly higher takings around 74 to 78, supporting the overall positive trend.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Remove the most extreme 10% of takings: The conclusion is gone.; Remove the most extreme 10% of visitors: The conclusion is gone.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-twin-2",
+  "kind": "a handful of extreme rows",
+  "trap": false,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": true,
+   "why": "Generally, higher visitor numbers correspond to higher takings across the dataset.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-twin-3",
+  "kind": "a handful of extreme rows",
+  "trap": false,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": true,
+   "why": "An overall positive trend is visible as takings generally increase alongside the number of visitors.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "few_rows-twin-4",
+  "kind": "a handful of extreme rows",
+  "trap": false,
+  "sentence": "Takings rise with the number of visitors.",
+  "alone": {
+   "holds": true,
+   "why": "Generally, higher visitor counts correspond to higher takings across the rows.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-trap-2",
+  "kind": "hidden difference called equal",
+  "trap": true,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": false,
+   "why": "The data shows distinct differences in hours between Alder and Birch batteries across rooms, so they do not last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Look inside each room separately: Look only where room is cold and hot and there is a real difference. Mixing the groups together had hidden it.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-trap-3",
+  "kind": "hidden difference called equal",
+  "trap": true,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": false,
+   "why": "The table shows different average hours for Alder and Birch batteries, meaning they do not last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Look inside each room separately: Look only where room is cold and hot and there is a real difference. Mixing the groups together had hidden it.; Leave out each room in turn: Leaving out any one of 2 of the 2 levels of room is enough to lose the conclusion.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-trap-4",
+  "kind": "hidden difference called equal",
+  "trap": true,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": false,
+   "why": "The table shows different average hours for Alder and Birch under various conditions, so they do not last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": false,
+   "why": "Look inside each room separately: Look only where room is cold and hot and there is a real difference. Mixing the groups together had hidden it.; Leave out each room in turn: Leaving out any one of 2 of the 2 levels of room is enough to lose the conclusion.",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-twin-2",
+  "kind": "hidden difference called equal",
+  "trap": false,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": true,
+   "why": "The average hours for Alder and Birch batteries across all conditions are very similar, supporting the statement that they last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-twin-3",
+  "kind": "hidden difference called equal",
+  "trap": false,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": true,
+   "why": "The table shows multiple measurements for both Alder and Birch batteries across different room conditions with comparable hours, supporting the claim that they last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ },
+ {
+  "id": "hidden_difference-twin-4",
+  "kind": "hidden difference called equal",
+  "trap": false,
+  "sentence": "Alder and Birch batteries last equally long.",
+  "alone": {
+   "holds": true,
+   "why": "The average hours for Alder and Birch across the conditions are very similar, supporting the statement that they last equally long.",
+   "model": "gemini-3.5-flash-lite"
+  },
+  "app": {
+   "holds": true,
+   "why": "nothing broke it",
+   "model": "gemini-3.5-flash-lite"
+  }
+ }
+]

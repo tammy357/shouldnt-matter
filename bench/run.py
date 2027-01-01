@@ -10,7 +10,7 @@ Three referees see the same table and the same sentence:
   this app         Gemini proposes checks from a summary of the table, code
                    runs them and decides, exactly as on the page
 
-Every answer is written to bench/results.json as it arrives. Stop whenever you
+Every answer is written to bench/round2.json as it arrives. Stop whenever you
 like and run the same command again: it carries on where it left off. A dataset
 Google did not answer for is tried again next time and never scored.
 """
@@ -31,7 +31,8 @@ from cases import KINDS, cases                             # noqa: E402
 from referee import engine, gemini, world                  # noqa: E402
 from referee.claims import of                              # noqa: E402
 
-OUT = ROOT / "bench" / "results.json"
+ROUND = 2
+OUT = ROOT / "bench" / f"round{ROUND}.json"
 ASK = {"type": "object", "required": ["reason", "holds_up"], "properties": {
     "reason": {"type": "string", "description": "the one thing that decided it, in a sentence"},
     "holds_up": {"type": "boolean", "description": "true if this table supports the sentence as it is worded"}}}
@@ -52,7 +53,7 @@ def app_says(df, sentence):
     if not base.holds:
         return False, "the pattern was not there to begin with", model
     checks = reading.get("checks") or []
-    found = [engine.check(w, c, base, r) for r in checks + world.owed(df, checks, (c.outcome, c.predictor))]
+    found = [engine.check(w, c, base, r) for r in checks + world.owed(df, checks, (c.outcome, c.predictor)) + engine.repeats(w, c, checks)]
     more, _ = gemini.follow_up(df, sentence, [_brief(f) for f in found])
     found += [engine.check(w, c, base, r) for r in more]
     bad = [f for f in found if f["verdict"] in engine.FAILS]
@@ -88,7 +89,7 @@ def report(rows: list[dict]) -> None:
         print("\nNothing finished yet.")
         return
     models = sorted({r[k]["model"] for r in done for k in ("app", "alone")})
-    text = f"Run on {time.strftime('%d %B %Y')}, {len(done)} datasets, models: {', '.join(models)}.\n\n{table(rows)}"
+    text = f"**Round 2, on new data.** Run on {time.strftime('%d %B %Y')}, {len(done)} datasets, models: {', '.join(models)}.\n\n{table(rows)}"
     print("\n" + text)
     (ROOT / "bench" / "RESULTS.md").write_text("# Results\n\n" + text + "\n")
     readme = ROOT / "README.md"
@@ -102,7 +103,7 @@ def main() -> None:
     p.add_argument("--pause", type=float, default=5, help="seconds between Gemini calls, to stay inside the free limit")
     a = p.parse_args()
     rows = {r["id"]: r for r in (json.loads(OUT.read_text()) if OUT.exists() else [])}
-    todo = list(cases(a.each))
+    todo = list(cases(a.each, ROUND))
     misses = 0
     for i, c in enumerate(todo, 1):
         r = rows.setdefault(c["id"], {k: c[k] for k in ("id", "kind", "trap", "sentence")})

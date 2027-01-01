@@ -118,14 +118,20 @@ def convincing(df, c):
     return b.holds and b.p < .001
 
 
-def cases(each: int):
+# "Year after year" can fairly be read as "every single year", which no noisy
+# catch does. Round 1 used it and Gemini alone lost marks for reading it that way.
+FAIRER = {"The catch has been falling steadily year after year.": "The catch has been in steady decline over the whole period."}
+
+
+def cases(each: int, which: int = 1):
+    """Round 1 is what the app was first tried on. Later rounds draw new data."""
     for k, (name, make) in enumerate(KINDS):
         for trap in (True, False):
             got = seed = 0
             while got < each:
                 seed += 1
-                df, c, sentence = make(np.random.default_rng([2027, k, int(trap), seed]), trap)
+                df, c, sentence = make(np.random.default_rng([2026 + which, k, int(trap), seed]), trap)
                 if convincing(df, c) and really(make, df, trap):
                     got += 1
                     yield {"id": f"{make.__name__}-{'trap' if trap else 'twin'}-{got}", "kind": name, "trap": trap,
-                           "df": df, "claim": c, "sentence": sentence}
+                           "df": df, "claim": c, "sentence": sentence if which == 1 else FAIRER.get(sentence, sentence)}

@@ -207,6 +207,29 @@ def _pct(v: float) -> str:
     return f"{v:.0%}"
 
 
+def repeats(w: pd.DataFrame, c: Claim, checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Leaves from one plant are not separate plants. If some column names a
+    thing measured several times, always on the same side of the comparison, and
+    Gemini did not ask about it, code does. The widest such thing counts."""
+    if c.kind != "difference":
+        return []
+    asked = {s.get("column") for r in checks for s in r.get("steps") or [] if s.get("do") in ("average_per", "first_per", "compare_within", "shuffle_within")}
+    best = None
+    for col in w.columns:
+        if str(col).startswith("_") or col in (c.outcome, c.predictor) or pd.api.types.is_float_dtype(w[col]):
+            continue
+        g = w.groupby(recipes.labels(w[col]))["_x"]
+        size, side = g.size(), g.first()
+        if g.nunique().max() == 1 and size.min() >= 2 and side.value_counts().reindex([0.0, 1.0]).fillna(0).min() >= 3:
+            if best is None or len(size) < best[1]:
+                best = (col, len(size))
+    if best is None or best[0] in asked:
+        return []
+    name = str(best[0]).replace("_", " ")
+    return [{"name": "repeats", "noticed": f"Each {name} appears in several rows, which could be counted as if they were separate.",
+             "steps": [{"do": "average_per", "column": best[0]}]}]
+
+
 def check(w: pd.DataFrame, c: Claim, base: Result, raw: dict[str, Any]) -> dict[str, Any]:
     """Run one proposed recipe and return its verdict, or why it was set aside."""
     out: dict[str, Any] = {"name": str(raw.get("name") or "")[:80], "noticed": str(raw.get("noticed") or "")[:400]}
@@ -224,6 +247,15 @@ def check(w: pd.DataFrame, c: Claim, base: Result, raw: dict[str, Any]) -> dict[
             g = w.groupby(recipes.labels(w[st["column"]]))["_x"]
             if g.nunique().max() == 1 and g.size().max() > 1:
                 col, k = st["column"], w[st["column"]].nunique()
+                # Nothing to compare inside a shop that only ever had one display. But
+                # there is still a fair question left: with one value per shop, is the
+                # gap between the shops themselves bigger than luck?
+                once = check(w, c, base, {**raw, "steps": [{"do": "average_per", "column": col}]}) if c.kind == "difference" else {}
+                if once.get("verdict") == "held":
+                    return {**once, "note": f"Every {col} is entirely on one side, so none can be compared with itself. "
+                            f"Counting each {col} once instead, the conclusion still holds."}
+                if once.get("verdict") == "broke":
+                    return once
                 return {**out, "verdict": "cannot_tell", "after": None, "exam": None,
                         "note": f"Every {col} is entirely on one side of the comparison, so nothing here can tell "
                                 f"{c.predictor} apart from {col}. If {c.predictor} was decided per {col}, there "

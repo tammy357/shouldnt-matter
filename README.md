@@ -45,6 +45,7 @@ flowchart TD
 2. **Compose, not pick.** A check is one to three small steps from twelve safe ones (average per mouse, compare within a species, leave out each plate, undo rounding, look for one sudden jump...). Gemini combines them, so it can invent a check nobody listed, while code can still validate, run and describe every step. Gemini never writes code that runs here.
 3. **Sit the exam.** Before a check may count against anyone it is tested on data with a known answer. We plant a strong real effect in a copy of the table; a check that loses it is set aside as too blunt. A check that removes rows must also do more damage than removing the same number at random. A check that says a trend is really one jump must show that a steady trend of the same size would rarely look that way.
    Nor may a check hold still the very thing being tested: comparing places that spend the same on health says nothing about health spending, so code refuses it.
+   If some column names a thing measured several times, such as a mouse or a shop, code always counts each one once as well, whether or not Gemini thought of it.
 4. **Ask again.** Gemini sees what broke and may propose up to two follow-ups.
 5. **Strike the words.** Gemini Decision 2 answers one yes-or-no question per phrase, all in one pass. It is only asked about checks code has already failed, so no word can be struck when nothing broke.
 6. **Say what is true.** Gemini writes the strongest sentence the data does support. If it contains a number code did not compute, the answer is thrown away. Decision 2 then reads the new sentence without having seen anything else, and says whether a reader would learn both facts code worked out: what holds overall, and what became of it once the comparison was fair. If not, Gemini writes it again, and if that fails too, code's own plain sentence is used.
@@ -80,21 +81,35 @@ Leaning on a few rows is a reason to look at them, not proof of a mistake, so it
 | | flagged without the exam | flagged with the exam |
 |---|---|---|
 | 300 good results | 18% | **9%** |
-| 450 faulty results | 100% | **100%** |
+| 450 faulty results | 98% | **98%** |
 
-The faults are the three kinds these checks were built to find, so 100% is a sanity check, not a boast. The wrongly flagged good results are almost all borderline ones: among good results that started out very convincing (p below 0.001), 1.3% were flagged, and among those only just under p = 0.05, 48% were.
+The faults are the three kinds these checks were built to find, so 98% is a sanity check, not a boast. The ten it let through were repeats counted as samples where, by luck, the gap was still there with one value per animal. The wrongly flagged good results are almost all borderline ones: among good results that started out very convincing (p below 0.001), 1.3% were flagged, and among those only just under p = 0.05, 48% were.
 
 Reproduce it with `python trial/exam_trial.py`. This measures the half that decides, with a fixed set of checks and no Gemini.
 
 ## Does it beat asking Gemini directly?
 
-`python bench/run.py` finds out. It makes 24 misleading conclusions and 24 sound twins with the same columns and the same sentence. All 48 look convincing by the usual test. Then it asks three referees: the usual significance test, Gemini given the whole table and told what kinds of trouble to look for, and this app. Every answer, with its reason, is kept in `bench/results.json`.
+Each round makes 24 misleading conclusions and 24 sound twins with the same columns and the same sentence. All 48 look convincing by the usual test. Three referees see each one: the usual significance test, Gemini given the whole table and told what kinds of trouble to look for, and this app. Gemini alone and the app use the same model, Gemini 3.5 Flash-Lite.
+
+**Round 1.** Run on 1 January 2027, 48 datasets.
+
+| | misleading sentences caught | sound sentences wrongly accused | right overall |
+|---|---|---|---|
+| The usual significance test | 0 of 24 | 0 of 24 | 24 of 48 |
+| Gemini alone, given the whole table | 15 of 24 | 4 of 24 | 35 of 48 |
+| **This app** | **23 of 24** | 4 of 24 | **43 of 48** |
+
+Gemini alone never caught a pattern that flips inside groups (0 of 4). The app caught all four.
+
+Round 1 also showed us where the app was wrong. It accused all four sound shop datasets: each shop had only one display, so no shop could be compared with itself, and the app stopped there instead of counting each shop once. It also missed one trap because Gemini did not ask whether several leaves came from one plant. Both are fixed, and code now asks about repeats itself. And all four of Gemini's wrong accusations came from one sentence, "falling steadily year after year", which can fairly be read as "every single year".
+
+So round 1 is no longer a fair test of this version. Round 2 uses new data that was not looked at while fixing anything, and a clearer sentence for that case.
 
 <!-- bench -->
-Not run yet.
+**Round 2, on new data.** Not run yet.
 <!-- /bench -->
 
-What this does and does not show: the data is made up so that the right answer is known, and the six kinds of trouble are ones this app was built to find. It says how the two approaches compare on those, not how often real conclusions are wrong. Labels are settled by a textbook test that knows the catch, not by this app's own engine.
+What this does and does not show: the data is made up so that the right answer is known, and the six kinds of trouble are ones this app was built to find. It says how the two approaches compare on those, not how often real conclusions are wrong, and a larger model asked directly may do better than this one. Labels are settled by a textbook test that knows the catch, not by this app's own engine. Every answer, with its reason, is in `bench/round1.json` and `bench/round2.json`. Run it yourself with `python bench/run.py`.
 
 ## Google tools used
 

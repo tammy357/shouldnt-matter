@@ -772,3 +772,21 @@ def test_a_claim_is_never_tested_against_itself():
     assert [x["name"] for x in world.owed(t, [], ("life", "spending"))] == []
     far = pd.DataFrame({"_x": np.r_[np.arange(20.), 100 + np.arange(20.)], "_y": r.normal(size=40), "kind": ["a"] * 20 + ["b"] * 20})
     assert not recipes.retells(far, "kind", Claim("association", "kind_y", "kind_x"))              # groups that sit far apart are groups, not bands
+
+
+def test_shops_that_cannot_be_compared_with_themselves_are_counted_once():
+    """Round 1 of the benchmark: four sound sentences were accused because no shop had both displays."""
+    r = np.random.default_rng(5)
+    def shops(up):
+        t = pd.DataFrame([(s, "new" if s in "DEF" else "old", 100 + up.get(s, 0) + r.normal(0, 6)) for s in "ABCDEF" for _ in range(14)],
+                         columns=["shop", "display", "sales"])
+        c = Claim("difference", "sales", "display", "new", "old")
+        w = prepare(t, c)
+        return w, c, of(w, c)
+    sound, odd = shops(dict(D=10, E=11, F=9)), shops(dict(D=28))
+    f = engine.check(*sound, {"steps": [S("compare_within", "shop")]})
+    assert f["verdict"] == "held" and "once" in f["note"]
+    assert engine.check(*odd, {"steps": [S("compare_within", "shop")]})["verdict"] == "broke"
+    owed = engine.repeats(sound[0], sound[1], [])
+    assert owed[0]["steps"] == [S("average_per", "shop")]                    # asked even if Gemini forgets
+    assert engine.repeats(sound[0], sound[1], owed) == []

@@ -234,3 +234,4 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 @media (max-width:1020px){.proof .status{margin:-14px 0 26px}.proof .status:empty{display:none}}
 #notes>.hint{margin-bottom:12px}
 .answer>.primary{margin-top:14px}
+#tour{display:inline-block;margin:10px 0 0;padding:9px 16px;border:1px solid #9aa6b0;border-radius:3px;color:var(--ink);background:var(--paper);font-weight:700;text-decoration:none}#tour:hover{border-color:var(--ink)}
