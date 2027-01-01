@@ -2,7 +2,7 @@
 
 **Type a conclusion. Gemini looks for the reason it might be wrong, code tests it on the data in front of you, and the words that fail get struck out.**
 
-Live app: _add link_ · Demo video: _add link_
+Live app: **https://shouldnt-matter.vercel.app** · Demo video: _add link_
 
 "Penguins with longer bills have shallower bills." It is true of 342 real penguins, and it passes the usual test easily. Press one button. Gemini notices that the three species have very different bills. Code compares each species only with itself. The dots slide together, the line flips, and *have shallower bills* is crossed out. In its place: within each species, longer bills are **deeper**.
 
