@@ -191,6 +191,17 @@ def test_taking_those_rows_away_really_does_it(key):
     assert d["k"] == len(set(d["gone"])) and d["random"] == 0 and d["frames"][-1]["n"] == d["k"]
 
 
+def test_a_pattern_that_is_partly_regional_is_not_accused():
+    r = np.random.default_rng(8)
+    g = np.repeat([0, 1, 2, 3], 40)
+    df = pd.DataFrame({"g": [f"g{i}" for i in g], "x": g * 2 + r.normal(size=160)})
+    for within, want in ((1.0, "held"), (0.0, "broke")):
+        df["y"] = g * 3 + within * df.x + r.normal(size=160)
+        c = Claim("association", "y", "x")
+        w = prepare(df, c)
+        assert engine.check(w, c, of(w, c), {"steps": [S("shuffle_within", "g")]})["verdict"] == want
+
+
 def test_a_solid_conclusion_has_no_handful_to_remove():
     w, c = ready("gentoo")
     assert weight.weigh(w, c, engine.sample_rows(w))["k"] is None

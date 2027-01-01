@@ -253,6 +253,12 @@ def check(w: pd.DataFrame, c: Claim, base: Result, raw: dict[str, Any]) -> dict[
 
     if vanish:
         if rate > 0.2:
+            # Some of the pattern lives between the blocks. That only sinks the
+            # sentence if nothing is left inside them, so look there directly.
+            inside = [{**t, "do": "compare_within"} if t["do"] == "shuffle_within" else t for t in steps]
+            if check(w, c, base, {"steps": inside})["verdict"] not in FAILS:
+                return {**out, "verdict": "held", "note": "Part of this pattern comes from differences between the groups, "
+                        "but it is still there inside them."}
             return {**out, "verdict": "broke", "note": f"The effect is still there in {_pct(rate)} of shuffles. "
                     "It comes from differences between the blocks, not from the comparison in the sentence."}
         return {**out, "verdict": "vanished", "note": f"Shuffled {loops} times, the effect disappeared, as a real one should."}

@@ -248,7 +248,7 @@ function choose(d) {
   demos.filter(x => x.key !== d.key).forEach(x => { const li = el("li"), b = el("button", "plain", x.sentence); b.type = "button"; b.onclick = () => { choose(x); scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); }; li.append(b, el("span", "", " " + x.about + ".")); ul.append(li); });
 }
 // ---- no data of their own: public numbers, one row per place
-const CLAIMS = ["Countries where more people use the internet have fewer children.", "US states with more college graduates have more expensive homes.", "African countries have younger populations than the rest of the world."];
+const CLAIMS = ["People live longer in countries that emit more carbon dioxide per person.", "Countries where more people use the internet have fewer children.", "US states with more college graduates have more expensive homes.", "African countries have younger populations than the rest of the world."];
 function showSources(list, what) {
   const box = $("sources"); box.textContent = ""; box.hidden = !list; if (!list) return;
   const ul = el("ul");
@@ -299,5 +299,6 @@ $("own").onsubmit = e => {
   $("about").textContent = "Your sentence, your data."; $("figure").hidden = true; demo = null; thing = "rows"; askAbout(null); showSources(null); base = null; setSentence(s);
   scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); run();
 };
+if (document.fonts) document.fonts.load("15px Atkinson").then(() => plot.draw());     // the chart can be drawn before its lettering arrives
 fetch("/api/demos").then(r => r.json()).then(d => { demos = d.demos; $("world").hidden = !d.public_data; choose(demos.find(x => "#" + x.key === location.hash) || demos[0]); $("run").disabled = false; })
   .catch(() => status("The examples did not load. Refresh the page to try again.", true));
