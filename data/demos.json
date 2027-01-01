@@ -1,0 +1,80 @@
+{
+  "note": "penguins.csv is real: collected by Dr Kristen Gorman and the Palmer Station LTER, released CC0 as palmerpenguins. The three demo_ files are synthetic and were made for this project.",
+  "demos": [
+    {
+      "key": "penguins",
+      "real": true,
+      "file": "penguins.csv",
+      "sentence": "Penguins with longer bills have shallower bills.",
+      "about": "342 real penguins, measured in Antarctica",
+      "claim": {
+        "kind": "association",
+        "outcome": "bill_depth_mm",
+        "predictor": "bill_length_mm",
+        "direction": -1
+      },
+      "fault": "Simpson's paradox: inside every species the pattern runs the other way."
+    },
+    {
+      "key": "mice",
+      "real": false,
+      "file": "demo_pseudoreplication.csv",
+      "sentence": "Treated mice score significantly higher than control mice.",
+      "about": "12 mice, four wells from each",
+      "claim": {
+        "kind": "difference",
+        "outcome": "readout",
+        "predictor": "arm",
+        "high": "treated",
+        "low": "control",
+        "unit": "mouse_id"
+      },
+      "fault": "48 wells are only 12 mice."
+    },
+    {
+      "key": "plates",
+      "real": false,
+      "file": "demo_one_plate_carries_it.csv",
+      "sentence": "The treatment raises the signal.",
+      "about": "40 wells on four plates",
+      "claim": {
+        "kind": "difference",
+        "outcome": "signal",
+        "predictor": "arm",
+        "high": "treated",
+        "low": "control"
+      },
+      "fault": "One plate carries the effect, and every plate holds only one treatment."
+    },
+    {
+      "key": "edge",
+      "real": false,
+      "file": "demo_knife_edge.csv",
+      "sentence": "Treated samples are significantly more active than controls.",
+      "about": "50 assays, rounded to one decimal place",
+      "claim": {
+        "kind": "difference",
+        "outcome": "activity",
+        "predictor": "arm",
+        "high": "treated",
+        "low": "control"
+      },
+      "fault": "The result sits on the line; rounding alone can flip it."
+    },
+    {
+      "key": "gentoo",
+      "real": true,
+      "file": "penguins.csv",
+      "sentence": "Gentoo penguins are heavier than Adélie penguins.",
+      "about": "The same real penguins, and a conclusion that is true",
+      "claim": {
+        "kind": "difference",
+        "outcome": "body_mass_g",
+        "predictor": "species",
+        "high": "Gentoo",
+        "low": "Adelie"
+      },
+      "fault": "None. It should survive everything."
+    }
+  ]
+}

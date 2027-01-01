@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shouldn't Matter</title>
+<meta name="description" content="Type a conclusion. Gemini looks for the reason it might be wrong, and code tests it on the data in front of you.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23fff'/%3E%3Cpath d='M5 12h22M5 20h15' stroke='%2317202b' stroke-width='3'/%3E%3Cpath d='M3 13.5c9-2 17-1 26-2.500' stroke='%23c9252d' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<div class="sheet">
+  <main class="proof">
+    <div class="masthead"><span class="name">Shouldn't Matter</span><a href="#how">Who decides what</a></div>
+
+    <p class="about" id="about"></p>
+    <div class="claim" id="claim"><h1 id="sentence">&nbsp;</h1><svg id="pencil" aria-hidden="true"></svg></div>
+    <div class="answer" id="answer" aria-live="polite" hidden></div>
+
+    <div class="go">
+      <button class="primary" id="run" disabled>Try to break it</button>
+      <button class="plain" id="skip" hidden>Skip to the answer</button>
+    </div>
+
+    <figure id="figure">
+      <canvas id="plot" role="img" aria-label="The data behind the sentence"></canvas>
+      <figcaption><span id="caption"></span><span class="key" id="key"></span></figcaption>
+    </figure>
+
+    <section class="others">
+      <h2>Try another sentence</h2>
+      <ul id="list"></ul>
+      <button class="plain" id="ownToggle" aria-expanded="false" aria-controls="own">Use your own sentence and data</button>
+      <form class="own" id="own" hidden>
+        <label for="ownSentence">What did you conclude?</label>
+        <textarea id="ownSentence" rows="2" maxlength="300" placeholder="Plants given the new feed grow taller."></textarea>
+        <label for="ownData">The data behind it</label>
+        <textarea id="ownData" rows="5" placeholder="Paste a table with column names in the first line, or a Google Sheets link."></textarea>
+        <div class="row">
+          <button class="primary" type="submit">Try to break it</button>
+          <button class="plain" type="button" id="pick">Choose a CSV file</button>
+          <input type="file" id="file" accept=".csv,.tsv,.txt,text/csv" hidden>
+        </div>
+        <p class="hint" style="margin-top:14px">Gemini is sent column names, group names, ranges and averages, never your rows. Even so, please don't use personal or confidential data here.</p>
+      </form>
+    </section>
+
+    <section class="how" id="how">
+      <h2>Who decides what</h2>
+      <p><span class="b">Blue is Gemini.</span> It reads the sentence, finds the columns it is about, and invents checks the conclusion ought to survive. When a check breaks, it judges which words no longer stand.</p>
+      <p><span class="r">Red is code.</span> Plain arithmetic runs every check and decides. Nothing can be struck out unless code says a check failed.</p>
+      <p>Every check sits an exam before it may accuse anyone. We plant a real effect in a copy of the data, and if the check loses that too, its result is set aside. If it removes rows, it also has to do more damage than removing the same number at random.</p>
+    </section>
+    <footer>The penguin data is real: collected by Dr Kristen Gorman and the Palmer Station LTER, published as palmerpenguins. The mice, plates and assays are made up, with a known fault in each.</footer>
+  </main>
+
+  <aside class="margin" aria-label="The referee's notes">
+    <h2>The referee's notes</h2>
+    <p class="status" id="status" role="status"></p>
+    <div id="notes"></div>
+  </aside>
+</div>
+<script src="/web/plot.js"></script>
+<script src="/web/app.js"></script>
+</body>
+</html>
