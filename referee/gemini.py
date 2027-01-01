@@ -345,7 +345,10 @@ def who(sentence: str, said: str, facts: list[dict[str, Any]], averages: list[st
     if facts:                       # right numbers can still be joined up wrongly
         f = facts[0]
         what = f"{f['here']} of the {round(f['here'] / f['share'])} rows taken away have {str(f['column']).replace('_', ' ')} {f['level']}"
-        if says(d["sentence"], [what]):
+        text, told = d["sentence"], re.findall(r"\d+", d["sentence"].replace(",", ""))
+        unpaired = [g for i, g in enumerate(facts) if str(g["here"]) not in told
+                    and (i == 0 or re.search(rf"\b{re.escape(str(g['level']))}\b", text, re.I))]      # a group named without its own count
+        if unpaired or says(text, [what]):
             return f"{what}, against {f['usual']:.0%} of the whole table."
     return d["sentence"].strip()
 

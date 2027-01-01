@@ -641,3 +641,13 @@ def test_the_token_locks_the_instructions_the_voice_and_the_tools(monkeypatch):
     held = kept["live_connect_constraints"]["config"]
     assert kept["uses"] == 1 and held["tools"] == cast.TOOLS and "You are Moss" in held["system_instruction"]
     assert "You decide nothing" in held["system_instruction"]
+
+
+def test_a_group_named_with_another_groups_count_is_rewritten(monkeypatch):
+    from referee import gemini
+    rows = [{"column": "department", "level": "A", "here": 512, "share": 512 / 548, "usual": .206},
+            {"column": "sex", "level": "men", "here": 548, "share": 1.0, "usual": .595}]
+    wrong = "548 of the 4526 rows are admitted men in department A, so the pattern leans on them."
+    monkeypatch.setattr(gemini, "_ask", lambda *a, **k: ({"sentence": wrong}, "m"))
+    monkeypatch.setattr(gemini, "says", lambda *a: [])
+    assert gemini.who("s", "548 of 4526 rows", rows, []).startswith("512 of the 548 rows taken away have department A")
