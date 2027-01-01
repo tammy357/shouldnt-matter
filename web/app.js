@@ -226,7 +226,7 @@ function answer(v, bad) {
   const a = $("answer"); a.textContent = ""; a.hidden = false;
   if (!bad) { a.append(el("p", "truer stands", "It stands. Nothing we tried could break it.")); if (v && v.why && v.model) a.append(el("p", "why", v.why)); if (v && v.voice) { const r = el("div", "tools"); r.append(hear(v)); a.append(r); } return; }
   if (!v) { a.append(el("p", "truer", "This data does not settle it.")); return; }
-  a.append(el("p", "truer", v.sentence)); if (v.why) a.append(el("p", "why", v.why)); if (v.next) a.append(el("p", "next", "To settle it: " + v.next[0].toLowerCase() + v.next.slice(1)));
+  a.append(el("p", v.model ? "truer" : "truer stands", v.sentence)); if (v.why) a.append(el("p", "why", v.why)); if (v.next) a.append(el("p", "next", "To settle it: " + v.next[0].toLowerCase() + v.next.slice(1)));
   const c = el("button", "plain", "Copy this sentence"); c.type = "button"; const tools = el("div", "tools");
   c.onclick = async () => { try { await navigator.clipboard.writeText(v.sentence); c.textContent = "Copied"; } catch (e) { c.textContent = "Select the sentence to copy it"; } };
   tools.append(c); if (v.voice) tools.append(hear(v)); a.append(tools);

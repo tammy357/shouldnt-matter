@@ -97,7 +97,7 @@ def _ask(system: str, prompt: str, schema: dict[str, Any], think: str) -> tuple[
                 if code in (429, 503) and attempt == 0:
                     time.sleep(0.8 + random.random())
                     continue
-                if not isinstance(exc, (json.JSONDecodeError, ValueError)):
+                if code not in (429, 503) and not isinstance(exc, (json.JSONDecodeError, ValueError)):     # busy is not broken
                     _dead.add(model)
                 break
     raise GeminiError(str(last)[:300])
@@ -268,7 +268,11 @@ cause.
 why: what went wrong, or what it survived, in everyday words.
 next: the one change to how the data is collected or analysed that would settle it.
 
-Do not use any number that is not in the results you are given. Do not use
+If a check found one sudden jump, say there was one and when, and that there is
+no steady trend.
+
+Do not use any number, year or date that is not in the results you are given.
+Copy numbers exactly, do not round or convert them. Do not use
 p-values, function names or the words significant, robust or confounded. Be kind
 and direct. The person may have spent a year on this.
 """
@@ -381,9 +385,14 @@ def verdict(sentence: str, findings: list[dict[str, Any]], rows: int) -> dict[st
     """The sentence the data does support. Any number code did not produce
     means the whole answer is thrown away."""
     seen = f"The sentence: {sentence}\nRows of data: {rows}\n\n{_results(findings)}"
-    d, model = _ask(VERDICT_SYSTEM, seen, VERDICT, "low")
-    text = " ".join(str(d.get(k, "")) for k in ("sentence", "why", "next"))
-    bad = invented_numbers(text, seen)
-    if bad:
-        raise GeminiError(f"it used numbers nobody computed: {bad}")
+    ask = seen
+    for last in (False, True):
+        d, model = _ask(VERDICT_SYSTEM, ask, VERDICT, "low")
+        text = " ".join(str(d.get(k, "")) for k in ("sentence", "why", "next"))
+        bad = invented_numbers(text, seen)
+        if not bad:
+            break
+        if last:
+            raise GeminiError(f"it used numbers nobody computed: {bad}")
+        ask = f"{seen}\n\nYour last answer used numbers that are not in these results: {', '.join(bad)}. Write it again without them."
     return {"sentence": d["sentence"].strip(), "why": d["why"].strip(), "next": d["next"].strip(), "model": model}

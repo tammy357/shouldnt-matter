@@ -243,7 +243,7 @@ def _claim(reading: dict[str, Any], df: pd.DataFrame) -> Claim:
 
 
 def _brief(f: dict[str, Any]) -> dict[str, Any]:
-    return {k: f.get(k) for k in ("name", "did", "verdict", "note", "after", "strikes", "reversed")}
+    return {k: f.get(k) for k in ("name", "did", "verdict", "note", "after", "strikes", "reversed", "steps")}
 
 
 def _judge(raw: list[dict[str, Any]], w, c, base, sentence, parts, seen: set[str]) -> tuple[list[dict[str, Any]], bool]:
@@ -389,6 +389,21 @@ def say(req: SayRequest, request: Request):
     return Response(body, media_type=kind)
 
 
+def _own_words(t: dict[str, Any]) -> dict[str, Any]:
+    """What code can say by itself, led by the check that explains the most."""
+    bad = [f for f in t["findings"] if f["verdict"] in engine.FAILS]
+    does = lambda f, step: any(s["do"] == step for s in f.get("steps") or [])       # noqa: E731
+    jump, back = [f for f in bad if does(f, "one_jump")], [f for f in bad if f.get("reversed")]
+    if jump:
+        say, f = jump[0]["note"].split("trend. ")[-1], None
+    elif back:
+        f, say = back[0], "Compared like with like, this pattern runs the other way."
+    else:
+        f, say = bad[0], "This data does not show it once the comparison is fair."
+    return {"sentence": say, "why": f"{f['did']}. {f['note']}".lstrip(". ") if f else "A straight line through it hides that.",
+            "next": "", "model": None}
+
+
 @app.post("/api/verdict")
 def last_word(req: NextRequest, request: Request):
     """The sentence this data does support."""
@@ -399,9 +414,8 @@ def last_word(req: NextRequest, request: Request):
         v = gemini.verdict(t["sentence"], t["findings"], t["rows"])
     except Exception as exc:                          # noqa: BLE001 - code's own words will do
         print(f"plain verdict used: {exc}", file=sys.stderr)
-        v = {"sentence": "This data does not settle it." if failed else t["sentence"],
-             "why": next((f["note"] for f in t["findings"] if f["verdict"] in engine.FAILS),
-                         "Nothing that was tried could break it."), "next": "", "model": None}
+        v = _own_words(t) if failed else {"sentence": t["sentence"], "why": "Nothing that was tried could break it.",
+                                          "next": "", "model": None}
     if not failed:
         v["sentence"] = t["sentence"]          # nothing broke, so nobody gets to reword it
     aloud = f"{v['sentence']} {v['why']}" if failed else f"It stands. {v['why']}"

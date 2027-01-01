@@ -13,9 +13,9 @@ button,textarea,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 [hidden]{display:none!important}
 
-.sheet{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:100vh;max-width:1480px;margin:0 auto;background:var(--paper)}
+.sheet{display:grid;grid-template-columns:minmax(0,1fr) 400px;min-height:100vh;max-width:1480px;margin:0 auto;background:linear-gradient(90deg,var(--paper) calc(100% - 400px),var(--desk) 0)}
 .proof{padding:36px 56px 72px}
-.margin{background:var(--desk);padding:36px 32px 72px}
+.margin{background:var(--desk);padding:36px 32px 72px;position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}
 
 .masthead{display:flex;justify-content:space-between;align-items:baseline;gap:24px;margin-bottom:52px}
 .name{font:700 19px/1.2 Besley,Georgia,serif}
@@ -170,9 +170,9 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 .feather{position:absolute;width:9px;height:19px;border-radius:90% 10% 90% 10%;background:#56728a}
 
 @media (max-width:1020px){
-  .sheet{grid-template-columns:minmax(0,1fr)}
+  .sheet{grid-template-columns:minmax(0,1fr);background:var(--paper)}
   .proof{padding:24px 20px 44px}
-  .margin{padding:28px 20px 48px}
+  .margin{padding:28px 20px 48px;position:static;height:auto;overflow:visible}
   .masthead{margin-bottom:30px}
   figure canvas{height:330px}
   .wade{--size:.56}

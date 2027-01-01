@@ -354,6 +354,20 @@ def test_an_example_still_runs_when_google_is_busy(app, monkeypatch):
     assert app.post("/api/plan", json={**SAY, "sentence": "Something nobody has asked before."}).status_code == 502
 
 
+def test_code_has_something_worth_saying_when_gemini_does_not(app, monkeypatch):
+    f = run("nile", S("one_jump", "year"))
+    v = app.index._own_words({"findings": [app.index._brief(f)]})
+    assert v["sentence"] == "There is one sudden drop after year 1898, and no trend on either side of it." and v["model"] is None
+    v = app.index._own_words({"findings": [app.index._brief(run("penguins", S("compare_within", "species")))]})
+    assert "other way" in v["sentence"]
+
+
+def test_an_invented_number_gets_one_more_chance(monkeypatch):
+    asked, say = [], [{"sentence": "It fell in 1752.", "why": "", "next": ""}, {"sentence": "It fell once.", "why": "", "next": ""}]
+    monkeypatch.setattr(gemini, "_ask", lambda s, p, *a: (asked.append(p), (say[len(asked) - 1], "m"))[1])
+    assert gemini.verdict("It falls.", [], 10)["sentence"] == "It fell once." and "1752" in asked[1]
+
+
 def test_results_this_server_did_not_make_are_refused(app):
     t = app.post("/api/plan", json=SAY).json()["ticket"]
     assert app.post("/api/verdict", json={"ticket": t[:-4] + "0000"}).status_code == 403
