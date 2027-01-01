@@ -90,8 +90,10 @@ class Plot {
   perch() {
     const b = (this.now.bars || []).filter(Boolean); if (!b.length || !this.box) return null;
     const { X, Y } = this.box, one = this.diff ? b[b.length - 1] : b.find(q => q[2] >= this.stand) || b[0];
-    const k = this.diff ? 0.8 : Math.max(0, Math.min(1, (this.stand - one[0]) / ((one[2] - one[0]) || 1)));
-    const y = Math.max(0, Math.min(1, one[1] + (one[3] - one[1]) * k));
+    let k = this.diff ? 0.8 : Math.max(0, Math.min(1, (this.stand - one[0]) / ((one[2] - one[0]) || 1)));
+    const rise = one[3] - one[1];          // a line that runs off the chart: stand where it is still on it
+    for (const edge of [0.78, 0.04]) if (!this.diff && rise && (edge > .5 ? one[1] + rise * k > edge : one[1] + rise * k < edge)) k = Math.max(0.06, Math.min(0.94, (edge - one[1]) / rise));
+    const y = Math.max(0, Math.min(1, one[1] + rise * k));
     return { x: X(one[0] + (one[2] - one[0]) * k), y: Y(y), angle: Math.atan2(Y(one[3]) - Y(one[1]), X(one[2]) - X(one[0])) * 180 / Math.PI };
   }
   floor() { return this.box ? this.box.Y(0) : 0; }

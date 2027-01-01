@@ -341,7 +341,8 @@ def make_plan(req: PlanRequest, request: Request):
     if not base.holds:
         return out | {"ticket": None}
     seen: set[str] = set()
-    out["findings"], out["decision_model_used"] = _judge(reading.get("checks") or [], w, c, base, sentence, parts, seen)
+    checks = reading.get("checks") or []
+    out["findings"], out["decision_model_used"] = _judge(checks + world.owed(df, checks), w, c, base, sentence, parts, seen)
     out["findings"] += _cause(reading, parts, c)
     out["ticket"] = _ticket({"sentence": sentence, "claim": c.as_dict(), "parts": parts, "seen": sorted(seen),
                              "rows": len(w), "findings": [_brief(f) for f in out["findings"]]})

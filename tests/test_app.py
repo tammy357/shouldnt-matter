@@ -452,6 +452,13 @@ def test_a_claim_about_the_world_becomes_a_table(app, monkeypatch):
     assert t.income_band.nunique() == 3 and app.get("/api/demos").json()["public_data"]
 
 
+def test_a_reason_gemini_asked_about_is_always_checked():
+    t = pd.DataFrame({"a": range(9), "income_band": world.BANDS[3] * 3, "my_band": list("xyz") * 3})
+    plain = [{"steps": [S("ranks", "a")]}]
+    assert [c["name"] for c in world.owed(t, plain)] == ["income_band"]
+    assert world.owed(t, [{"steps": [S("compare_within", "income_band")]}]) == []
+
+
 def test_gemini_cannot_pick_a_series_the_catalogue_did_not_return(monkeypatch):
     monkeypatch.setattr(world, "_call", _commons)
     monkeypatch.setattr(world.gemini, "_ask", _asks(pick="Made_Up"))

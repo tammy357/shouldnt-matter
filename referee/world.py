@@ -37,6 +37,22 @@ REGIONS = {
     "South": "01 05 10 11 12 13 21 22 24 28 37 40 45 47 48 51 54", "West": "02 04 06 08 15 16 30 32 35 41 49 53 56"}
 REGION = {f"geoId/{code}": name for name, codes in REGIONS.items() for code in codes.split()}
 
+BANDS = {3: ["lowest third", "middle third", "highest third"],
+         5: ["lowest fifth", "second fifth", "middle fifth", "fourth fifth", "highest fifth"]}
+
+
+def owed(df: pd.DataFrame, checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Gemini asked for these columns because they could drive both sides. If it
+    then forgot to use one, code runs the check anyway: "it stands" must not
+    mean "nobody looked"."""
+    used = {s.get("column") for c in checks for s in c.get("steps") or []}
+    out = []
+    for col in df.columns:
+        if col.endswith("_band") and col not in used and set(df[col].dropna()) in [set(b) for b in BANDS.values()]:
+            out.append({"name": col, "noticed": f"Places also differ in {col[:-5].replace('_', ' ')}, which could be driving both sides.",
+                        "steps": [{"do": "compare_within", "column": col}]})
+    return out
+
 
 class NotFound(ValueError):
     """Nothing suitable. The message is written for the person who asked."""
@@ -241,8 +257,9 @@ def find(sentence: str) -> dict[str, Any]:
         h, col = have[sv], _column(m["label"], list(df.columns))
         df[col] = [float(f"{h['values'][p]:.5g}") if p in h["values"] else np.nan for p in places]
         if m in extra and df[col].notna().sum() >= FEWEST and df[col].nunique() >= 9:
-            # a third thing becomes three bands, so like can be compared with like
-            df[f"{col}_band"] = pd.qcut(df[col].rank(method="first"), 3, labels=["lowest third", "middle third", "highest third"]).astype(object)
+            # a third thing becomes bands, so like can be compared with like
+            names = BANDS[5] if df[col].notna().sum() >= 100 else BANDS[3]
+            df[f"{col}_band"] = pd.qcut(df[col].rank(method="first"), len(names), labels=names).astype(object)
         sources.append({"column": col, "about": allowed[m["label"]][sv]["about"], "source": h["source"],
                         "url": h["url"] if h["url"].startswith("https://") or h["url"].startswith("http://") else "",
                         "from": h["from"], "to": h["to"], "id": sv, "main": m in main})
