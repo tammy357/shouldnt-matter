@@ -452,6 +452,44 @@ def _asks(problem="", pick="Net_Percent"):
     return ask
 
 
+def test_a_lookup_that_trickles_is_cut_off(monkeypatch):
+    import time as clock
+    monkeypatch.setattr(world, "PATIENCE", 0.3)
+    began = clock.monotonic()
+    out = world._all([lambda: 1, lambda: clock.sleep(2)])
+    assert out[0] == 1 and isinstance(out[1], world.Unreachable) and clock.monotonic() - began < 1
+
+
+def test_a_slow_extra_does_not_sink_the_lookup(monkeypatch):
+    def call(path, body):
+        if path == "observation" and body["variable"]["dcids"] == ["Income_Each"]:
+            raise world.Unreachable("Data Commons took too long")
+        return _commons(path, body)
+    monkeypatch.setattr(world, "_call", call)
+    monkeypatch.setattr(world.gemini, "_ask", _asks())
+    d = world.find("Countries with more internet have fewer births.")
+    assert "income" not in d["csv"].split("\n")[0] and d["rows"] > 20
+
+
+def test_code_states_both_halves_and_the_writer_is_held_to_them(monkeypatch):
+    from referee import plain
+    c = Claim("association", "bill_depth_mm", "bill_length_mm", direction=-1)
+    f = run("penguins", S("compare_within", "species"))
+    two = plain.facts(c, [f])
+    assert two == ["Overall, bill depth is lower where bill length is higher.",
+                   "But among those with the same species, bill depth is higher where bill length is higher."]
+    wrote = []
+
+    def ask(system, prompt, schema, think):
+        wrote.append(prompt)
+        return {"sentence": "Penguins have longer bills overall.", "why": "w", "next": "n"}, "m"
+    monkeypatch.setattr(gemini, "_ask", ask)
+    monkeypatch.setattr(gemini, "says", lambda s, facts: facts if s.startswith("Penguins have") else [])
+    v = gemini.verdict("Penguins with longer bills have shallower bills.", [f], 342, two)
+    assert len(wrote) == 2 and "could not learn this" in wrote[1]
+    assert v["sentence"] == " ".join(two)                       # code's own words, not the sentence that lost a half
+
+
 def test_a_missing_statistic_gets_one_other_try(monkeypatch):
     asked = []
 

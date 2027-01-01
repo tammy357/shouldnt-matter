@@ -16,10 +16,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as TooSlow
 from typing import Any
 
 import numpy as np
@@ -28,9 +31,10 @@ import pandas as pd
 from . import gemini
 
 PLACES = {"countries": ("Earth", "Country"), "us_states": ("country/USA", "State")}
-LOOK_AT = 12             # catalogue entries considered per measure
+LOOK_AT = 8              # catalogue entries considered per measure
 PEOPLE = "Count_Person"
 ALREADY_A_RATE = re.compile(r"^(Percent|Median|Mean|Average)_|PerCapita|AsFractionOf|AsAFractionOf")
+PATIENCE = 12            # seconds for one answer from the catalogue, start to finish
 STALE = 12               # years older than the newest before a value is dropped
 FEWEST = 20
 MOST_BYTES = 30_000_000
@@ -134,6 +138,20 @@ worse than nothing, because people will believe the result.
 """
 
 
+def _all(jobs: list[Any]) -> list[Any]:
+    """Run calls side by side under one real deadline. A socket timeout only
+    counts silence, so a large answer that trickles in would never trip it."""
+    pool, end, out = ThreadPoolExecutor(len(jobs) or 1), time.monotonic() + PATIENCE, []
+    running = [pool.submit(j) for j in jobs]
+    for f in running:
+        try:
+            out.append(f.result(max(0.05, end - time.monotonic())))
+        except (TooSlow, Unreachable) as exc:
+            out.append(Unreachable("Data Commons took too long") if isinstance(exc, TooSlow) else exc)
+    pool.shutdown(wait=False, cancel_futures=True)
+    return out
+
+
 def _search(measures: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
     """Ask by the formal name and by the plain label, best matches of each in turn."""
     asked = list(dict.fromkeys(t for m in measures for t in (m["search"], m["label"])))
@@ -215,11 +233,14 @@ def _column(label: str, taken: list[str]) -> str:
 
 
 def find(sentence: str) -> dict[str, Any]:
-    """One second chance: if nobody publishes the median age of every country,
+    """One second chance, when there is time for it: if nobody publishes the median age of every country,
     the share of people under 15 tests the same sentence."""
+    began = time.monotonic()
     try:
         return _find(sentence)
     except NotMeasured as exc:
+        if time.monotonic() - began > 18:
+            raise
         return _find(sentence, "\n\nALREADY TRIED, AND NOT PUBLISHED FOR THESE PLACES\n" + "\n".join(exc.tried)
                      + "\n\nAsk for a different, commonly published statistic that tests the same words, such as a share of people "
                        "above or below an age instead of a median age. Keep whatever was not listed as tried.")
@@ -240,9 +261,18 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
     if not main:
         raise NotFound("I could not tell what to look up for that sentence.")
 
-    listed = _search(main + extra)
-    ids = sorted({c["id"] for rows in listed.values() for c in rows})
-    have = _numbers(sorted({*ids, PEOPLE}), where) if ids else {}
+    listed = _all([lambda: _search(main + extra)])[0]
+    if isinstance(listed, Unreachable):
+        raise listed
+    groups = [[c["id"] for c in listed[m["label"]]] for m in main + extra] + [[PEOPLE]]
+    have: dict[str, dict[str, Any]] = {}
+    for k, got in enumerate(_all([lambda g=g: _numbers(g, where) if g else {} for g in groups])):
+        if isinstance(got, Unreachable):
+            if k < len(main):
+                raise got                                  # the claim cannot be tested without it
+            print(f"data commons: skipped {(main + extra + [{'label': 'population'}])[k]['label']}: {got}", file=sys.stderr)
+        else:
+            have.update(got)
     text, allowed = [], {}
     for k, m in enumerate(main + extra, 1):
         rows = [c for c in listed[m["label"]] if c["id"] in have and len(have[c["id"]]["values"]) >= FEWEST]
@@ -280,7 +310,10 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
     places = sorted(set.intersection(*(set(have[chosen[m["label"]]]["values"]) for m in main)))
     if len(places) < FEWEST:
         raise NotFound(f"Only {len(places)} places have all the numbers that sentence needs, which is too few to test.")
-    name, region = _names(places, where)
+    called = _all([lambda: _names(places, where)])[0]
+    if isinstance(called, Unreachable):
+        raise called
+    name, region = called
     df = pd.DataFrame({"place": [name[p] for p in places], "region": [region[p] or "other" for p in places]})
     sources, used = [], set()
     for m in kept:

@@ -35,14 +35,15 @@ from .recipes import STEPS, labels
 # visitor who waits a minute has already gone. Gemini Helium is last because
 # it did not answer inside the timeout from the deployed server. Override the
 # whole order with GEMINI_MODELS. A model that fails costs one short timeout,
-# once, and is then skipped for the life of this process.
+# then rests for a minute and a half, so one bad moment does not demote the
+# fast model for good.
 MODELS = [m.strip() for m in os.environ.get(
     "GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-4-hydrogen,gemini-helium").split(",") if m.strip()]
 MODEL = os.environ.get("GEMINI_MODEL") or MODELS[0]
 FALLBACK = os.environ.get("GEMINI_FALLBACK_MODEL", MODELS[-1])
 TIMEOUT_MS = int(os.environ.get("GEMINI_TIMEOUT_MS", "7000"))
-_working: list[str] = []          # first model that answered, remembered while warm
-_dead: set[str] = set()
+_dead: dict[str, float] = {}      # model -> when it last failed
+REST = 90                         # seconds before a failed model is tried again
 VOICE_MODELS = os.environ.get("GEMINI_VOICE_MODELS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",")
 VOICE = os.environ.get("GEMINI_VOICE", "Achird")
 DECISION = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-2")
@@ -68,11 +69,11 @@ def _order() -> list[str]:
     """Models to try, best first, with ones that have already failed dropped."""
     wanted = ([os.environ["GEMINI_MODEL"]] if os.environ.get("GEMINI_MODEL") else []) + MODELS
     seen, out = set(), []
-    for m in _working + wanted:
+    for m in wanted:
         if m not in seen:
             seen.add(m)
             out.append(m)
-    alive = [m for m in out if m not in _dead]
+    alive = [m for m in out if time.time() - _dead.get(m, 0) > REST]
     return alive or out[-1:]
 
 
@@ -87,8 +88,6 @@ def _ask(system: str, prompt: str, schema: dict[str, Any], think: str) -> tuple[
                     generation_config={"thinking_level": think},
                     response_format={"type": "text", "mime_type": "application/json", "schema": schema})
                 answer = json.loads(it.output_text)
-                if not _working or _working[0] != model:
-                    _working[:] = [model]
                 return answer, model
             except Exception as exc:
                 last = exc
@@ -98,7 +97,7 @@ def _ask(system: str, prompt: str, schema: dict[str, Any], think: str) -> tuple[
                     time.sleep(0.8 + random.random())
                     continue
                 if code not in (429, 503) and not isinstance(exc, (json.JSONDecodeError, ValueError)):     # busy is not broken
-                    _dead.add(model)
+                    _dead[model] = time.time()
                 break
     raise GeminiError(str(last)[:300])
 
@@ -281,8 +280,11 @@ a check that has already been run.
 
 (The pattern was in the raw data before the checks, so do not deny it.) Say both
 halves plainly, and describe the check that was really run:
-- "Compare only inside the same Y": "X overall, but not among those with the same
-  Y", said naturally, such as "but not among countries with similar incomes".
+- "Compare only inside the same Y": say what is true overall, then what happens
+  among those alike. If it vanished: "Towns with more cafes have more crime, but
+  not when towns of a similar size are compared." If it reversed: "Bigger wards
+  have slower recoveries overall, but among wards of the same type the bigger ones
+  recover faster." Name both things being measured, as the original sentence does.
 - "Give each Y one averaged value": nothing was compared with itself. Repeats from
   one Y were being counted as if they were separate. Shape: "X across all the
   measurements, but with one value per Y the gap could easily be luck". What would
@@ -414,18 +416,45 @@ def invented_numbers(text: str, evidence: str) -> list[str]:
     return [x for x in _NUM.findall(text) if float(x) not in known]
 
 
-def verdict(sentence: str, findings: list[dict[str, Any]], rows: int) -> dict[str, Any]:
+def says(sentence: str, facts: list[str]) -> list[str]:
+    """Which of code's facts the new sentence fails to say. A second model reads
+    it cold, because the writer is the worst judge of its own sentence."""
+    if not facts:
+        return []
+    try:
+        res = _client(api_version="v1beta").decisions.create(
+            model=DECISION, input=f"SENTENCE\n{sentence}",
+            questions={f"f{i}": {"type": "noul", "instructions": "Would somebody who reads only this SENTENCE come away knowing the "
+                       f"following, in whatever words? \"{f}\"",
+                       "criteria": {"true_description": "The sentence says this, or plainly means it.",
+                                    "false_description": "The sentence leaves it out, blurs it, or says something else."}}
+                       for i, f in enumerate(facts)})
+        return [f for i, f in enumerate(facts) if float(res.answers[f"f{i}"].noul) < 0.5]
+    except Exception as exc:
+        print(f"decision model, reading the verdict: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
+        return []
+
+
+def verdict(sentence: str, findings: list[dict[str, Any]], rows: int, facts: list[str] | None = None) -> dict[str, Any]:
     """The sentence the data does support. Any number code did not produce
     means the whole answer is thrown away."""
     seen = f"The sentence: {sentence}\nRows of data: {rows}\n\n{_results(findings)}"
+    if facts:
+        seen += "\n\nTRUE, WORKED OUT BY CODE. Your sentence has to say all of it, in natural words\n" + "\n".join(f"- {f}" for f in facts)
     ask = seen
     for last in (False, True):
         d, model = _ask(VERDICT_SYSTEM, ask, VERDICT, "low")
         text = " ".join(str(d.get(k, "")) for k in ("sentence", "why", "next"))
         bad = invented_numbers(text, seen)
-        if not bad:
+        lost = [] if bad else says(d["sentence"], facts or [])
+        if not bad and not lost:
             break
-        if last:
+        if last and bad:
             raise GeminiError(f"it used numbers nobody computed: {bad}")
-        ask = f"{seen}\n\nYour last answer used numbers that are not in these results: {', '.join(bad)}. Write it again without them."
+        if last:
+            print(f"verdict replaced, it never said: {lost}", file=sys.stderr)
+            d["sentence"] = " ".join(facts or [])
+            break
+        ask = seen + (f"\n\nYour last answer used numbers that are not in these results: {', '.join(bad)}. Write it again without them." if bad else
+                      f"\n\nYour last sentence was: {d['sentence']}\nA reader could not learn this from it: {' '.join(lost)} Write it again.")
     return {**{k: re.sub(r"(?<=[a-z])_(?=[a-z])", " ", d[k].strip()) for k in ("sentence", "why", "next")}, "model": model}

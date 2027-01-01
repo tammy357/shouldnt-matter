@@ -10,8 +10,9 @@ let demos = [], demo = null, thing = "rows", src = null, sentence = "", runNo = 
 const sleep = ms => new Promise(r => { const t0 = performance.now(); (function tick() { rush || CALM || performance.now() - t0 >= ms ? r() : setTimeout(tick, 40); })(); });
 const luck = p => p == null ? "" : p < 0.001 ? "less than 0.1%" : p < 0.1 ? (p * 100).toFixed(1).replace(/\.0$/, "") + "%" : Math.round(p * 100) + "%";
 
-async function post(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const post = (path, body) => ask(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function ask(path, how) {
+  const r = await fetch(path, how);
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Something went wrong. Try again in a moment.");
   return d;
@@ -267,7 +268,7 @@ $("world").onsubmit = async e => {
   plot.blank(); wade.climb(); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
   const t0 = Date.now(), tick = () => status(`Gemini is looking for public numbers that could test this. ${Math.round((Date.now() - t0) / 1000)} seconds.`), clock = setInterval(tick, 500); tick();
   let d = null;
-  try { d = await post("/api/find", { sentence: s }); } catch (x) { if (id === runNo) { status(x.message, true); wade.mood("idle", "I couldn't find that one.", 5000); } }
+  try { d = await (CLAIMS.includes(s) ? ask("/api/found?claim=" + encodeURIComponent(s)) : post("/api/find", { sentence: s })); } catch (x) { if (id === runNo) { status(x.message, true); wade.mood("idle", "I couldn't find that one.", 5000); } }
   clearInterval(clock); if (id !== runNo) return; lock(false);
   if (!d) return;
   src = { csv: d.csv }; demo = { thing: d.thing }; thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing);

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from referee import engine, gemini, weight, world        # noqa: E402
+from referee import engine, gemini, plain, weight, world        # noqa: E402
 from referee.claims import Claim, of, prepare, sensible_margin   # noqa: E402
 
 DATA = ROOT / "data"
@@ -291,6 +291,15 @@ def demos():
 _found: dict[str, dict[str, Any]] = {}
 
 
+@app.get("/api/found")
+def found(request: Request, response: Response, claim: str = Query(min_length=8, max_length=300)):
+    """The same lookup for the claims printed on the page. It is a GET, so the
+    edge keeps the answer and the first visitor of the day pays for the rest."""
+    got = find(FindRequest(sentence=claim), request)
+    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
+    return got
+
+
 @app.post("/api/find")
 def find(req: FindRequest, request: Request):
     """No table of their own: look for public numbers that could test the claim."""
@@ -460,7 +469,7 @@ def last_word(req: NextRequest, request: Request):
     _ease(request)
     failed = any(f["verdict"] in engine.FAILS for f in t["findings"])
     try:
-        v = gemini.verdict(t["sentence"], t["findings"], t["rows"])
+        v = gemini.verdict(t["sentence"], t["findings"], t["rows"], plain.facts(Claim(**t["claim"]), t["findings"]) if failed and t.get("claim") else [])
     except Exception as exc:                          # noqa: BLE001 - code's own words will do
         print(f"plain verdict used: {exc}", file=sys.stderr)
         v = _own_words(t) if failed else {"sentence": t["sentence"], "why": "Nothing that was tried could break it.",
