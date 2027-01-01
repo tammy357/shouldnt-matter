@@ -27,7 +27,7 @@ import pandas as pd
 from . import gemini
 
 PLACES = {"countries": ("Earth", "Country"), "us_states": ("country/USA", "State")}
-LOOK_AT = 5              # catalogue entries considered per measure
+LOOK_AT = 7              # catalogue entries considered per measure
 STALE = 12               # years older than the newest before a value is dropped
 FEWEST = 20
 MOST_BYTES = 30_000_000
@@ -92,8 +92,8 @@ people, single events, opinions, or the future, or when it needs facts about
 individuals that statistics about places cannot give.
 """
 PICKED = {"type": "object", "required": ["picks"], "properties": {"picks": {"type": "array", "items": {
-    "type": "object", "required": ["label", "id"], "properties": {
-        "label": {"type": "string", "description": "the label, copied exactly"},
+    "type": "object", "required": ["thing", "id"], "properties": {
+        "thing": {"type": "integer", "description": "the number of the thing wanted"},
         "id": {"type": "string", "description": "the id of the series that measures it, or empty if none really does"}}}}}}
 PICKED_SYSTEM = """\
 For each thing wanted, choose the one series from its own list that measures it.
@@ -105,14 +105,22 @@ worse than nothing, because people will believe the result.
 
 
 def _search(measures: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
-    got = _call("resolve", {"nodes": [m["search"] for m in measures], "resolver": "indicator"})
-    found = {e.get("node"): e.get("candidates") or [] for e in got.get("entities") or []}
+    """Ask by the formal name and by the plain label, best matches of each in turn."""
+    asked = list(dict.fromkeys(t for m in measures for t in (m["search"], m["label"])))
+    got = _call("resolve", {"nodes": asked, "resolver": "indicator"}).get("entities") or []
+    found: dict[str, list[dict[str, Any]]] = {}
+    for k, e in enumerate(got):
+        node = e.get("node")
+        found[node if node in asked else asked[min(k, len(asked) - 1)]] = e.get("candidates") or []
     out = {}
     for m in measures:
-        rows = [{"id": c["dcid"], "about": str((c.get("metadata") or {}).get("sentence") or c["dcid"])[:200]}
-                for c in found.get(m["search"], [])
-                if c.get("dcid") and "Topic" not in (c.get("typeOf") or [])]
-        out[m["label"]] = rows[:LOOK_AT]
+        lists, rows = [found.get(m["search"], []), found.get(m["label"], [])], {}
+        for k in range(max(map(len, lists))):
+            for c in (x[k] for x in lists if k < len(x)):
+                kinds = c.get("typeOf") or ["StatisticalVariable"]
+                if c.get("dcid") and "StatisticalVariable" in kinds:
+                    rows.setdefault(c["dcid"], {"id": c["dcid"], "about": str((c.get("metadata") or {}).get("sentence") or c["dcid"])[:200]})
+        out[m["label"]] = list(rows.values())[:LOOK_AT]
     return out
 
 
@@ -189,10 +197,10 @@ def find(sentence: str) -> dict[str, Any]:
     ids = sorted({c["id"] for rows in listed.values() for c in rows})
     have = _numbers(ids, where) if ids else {}
     text, allowed = [], {}
-    for m in main + extra:
+    for k, m in enumerate(main + extra, 1):
         rows = [c for c in listed[m["label"]] if c["id"] in have and len(have[c["id"]]["values"]) >= FEWEST]
         allowed[m["label"]] = {c["id"]: c for c in rows}
-        text.append(f"{m['label']} ({m['search']})")
+        text.append(f"Thing {k}: {m['label']} ({m['search']})")
         for c in rows:
             h = have[c["id"]]
             text.append(f"- id {c['id']}: {c['about']}" + (f", in {h['unit']}" if h["unit"] else "")
@@ -200,11 +208,16 @@ def find(sentence: str) -> dict[str, Any]:
         if not rows:
             text.append("- nothing found")
     picks, _ = gemini._ask(PICKED_SYSTEM, f"THE SENTENCE\n{sentence}\n\n" + "\n".join(text), PICKED, "low")
-    chosen = {p["label"]: p["id"] for p in picks.get("picks") or [] if p.get("id") in allowed.get(p.get("label"), {})}
+    wanted, chosen = [m["label"] for m in main + extra], {}
+    for p in picks.get("picks") or []:
+        k = p.get("thing")
+        if isinstance(k, int) and 1 <= k <= len(wanted) and p.get("id") in allowed[wanted[k - 1]]:
+            chosen[wanted[k - 1]] = p["id"]
     missing = [m["label"] for m in main if m["label"] not in chosen]
     if missing:
         raise NotFound(f"I could not find public numbers for {' or '.join(missing)} across "
-                       f"{'US states' if where == 'us_states' else 'countries'}. Try saying it another way.")
+                       f"{'US states' if where == 'us_states' else 'countries'}. The catalogue offered {len(ids)} series and "
+                       f"{sum(len(a) for a in allowed.values())} had enough places. Try saying it another way.")
     if len({chosen[m["label"]] for m in main}) < len(main):
         raise NotFound("Both halves of that sentence led to the same numbers, so there is nothing to compare.")
 

@@ -436,7 +436,7 @@ def _asks(problem="", pick="Net_Percent"):
         if "where" in schema["properties"]:
             return {"problem": problem, "where": "countries", "measures": [{"label": "internet use", "search": "internet"},
                     {"label": "births", "search": "births"}], "also": [{"label": "income", "search": "income"}]}, "m"
-        return {"picks": [{"label": "internet use", "id": pick}, {"label": "births", "id": "Births_Rate"}, {"label": "income", "id": "Income_Each"}]}, "m"
+        return {"picks": [{"thing": 1, "id": pick}, {"thing": 2, "id": "Births_Rate"}, {"thing": 3, "id": "Income_Each"}]}, "m"
     return ask
 
 
