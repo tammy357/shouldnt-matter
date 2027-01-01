@@ -337,12 +337,25 @@ def follow_up(df: pd.DataFrame, sentence: str, findings: list[dict[str, Any]]) -
     return d.get("checks", [])[:2], m
 
 
+def about_the_gone(text: str, said: str) -> str:
+    """Gemini likes to write "548 of the 4526 rows are men". It is only told who
+    the rows taken away are, so that is all the sentence may be about."""
+    m = re.search(r"(\d+) rows of (\d+)", said)
+    if not m:
+        return text
+    k, total = m[1], m[2]
+    def mend(hit: re.Match) -> str:
+        return f"The {k} rows taken away" if hit[1] == k else f"{hit[1]} of the {k} rows taken away"
+    return re.sub(rf"\b(\d+) of (?:the |all )?{total} rows\b(?: taken away)?", mend, text)
+
+
 def who(sentence: str, said: str, facts: list[dict[str, Any]], averages: list[str]) -> str:
     """One sentence about the rows that matter most, from counts code made."""
     lines = [f"- {f['here']} of them have {f['column']} = {f['level']} ({f['share']:.0%} of them, against "
              f"{f['usual']:.0%} of the whole table)" for f in facts]
     seen = f"THE SENTENCE\n{sentence}\n\nWHAT CODE FOUND\n{said}\n\nTHOSE ROWS\n" + "\n".join(lines + averages)
     d, _ = _ask(WHO_SYSTEM, seen, WHO, "low")
+    d["sentence"] = about_the_gone(d["sentence"], said)
     bad = invented_numbers(d["sentence"], seen)
     if bad:
         raise GeminiError(f"it used numbers nobody computed: {bad}")

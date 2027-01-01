@@ -300,9 +300,13 @@ def app(monkeypatch):
     from fastapi.testclient import TestClient
     import api.index as index
     index._recent.clear()
+    kept = dict(index._tapes)
+    index._tapes.clear()                     # most tests are about live runs
     client = TestClient(index.app)
     client.calls, client.index = calls, index
+    client.kept = kept
     yield client
+    index._tapes.update(kept)
     srv.shutdown()
 
 
@@ -688,7 +692,9 @@ def test_a_saved_run_steps_in_when_google_is_busy(app, monkeypatch):
 
 def test_every_saved_run_in_the_repo_still_plays(app, monkeypatch):
     """The engine may change after a tape was made. Its words must still fit."""
-    for (demo, sentence), t in app.index._tapes.items():
+    assert len(app.kept) >= 6
+    app.index._tapes.update(app.kept)
+    for (demo, sentence), t in app.kept.items():
         app.index._small.clear()
         d = app.post("/api/plan", json={"demo": demo, "sentence": sentence, "saved": True}).json()
         fails = [f for f in d["findings"] if f["verdict"] in app.index.engine.FAILS and f["name"] != "cause"]
@@ -711,3 +717,11 @@ def test_the_benchmark_labels_are_true_and_the_score_sheet_adds_up():
     rows = [{"kind": c["kind"], "trap": c["trap"], "alone": {"holds": True}, "app": {"holds": not c["trap"]}} for c in got]
     sheet = run.table(rows)
     assert "| **This app** | 6 of 6 | 0 of 6 | 12 of 12 |" in sheet and "| 0 of 6 | 0 of 6 | 6 of 12 |" in sheet
+
+
+def test_a_count_of_the_removed_rows_is_never_passed_off_as_the_whole_table():
+    from referee.gemini import about_the_gone as mend
+    said = "Taking away 548 rows of 4526 (12.1%) leaves the two averages level."
+    assert mend("548 of the 4526 rows are men and 512 are department A.", said) == "The 548 rows taken away are men and 512 are department A."
+    assert mend("512 of the 4526 rows are in department A.", said) == "512 of the 548 rows taken away are in department A."
+    assert mend("55 of the 62 rows are Adelie.", "Taking away at most 62 rows of 342 (18.1%)") == "55 of the 62 rows are Adelie."

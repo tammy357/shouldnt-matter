@@ -1,0 +1,521 @@
+[
+ {
+  "demo": "penguins",
+  "sentence": "Penguins with longer bills have shallower bills.",
+  "when": "2027-01-01",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+   "mascot": "penguin",
+   "problem": "",
+   "kind": "association",
+   "outcome": "bill_depth_mm",
+   "predictor": "bill_length_mm",
+   "assigned": "no",
+   "direction": "falls",
+   "unit": "",
+   "parts": [
+    {
+     "text": "Penguins",
+     "role": "who"
+    },
+    {
+     "text": "with longer bills",
+     "role": "who"
+    },
+    {
+     "text": "have",
+     "role": "cause"
+    },
+    {
+     "text": "shallower bills",
+     "role": "claim"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Check species",
+     "noticed": "Species might drive both bill length and depth, reversing the overall trend.",
+     "steps": [
+      {
+       "do": "compare_within",
+       "column": "species"
+      }
+     ]
+    },
+    {
+     "name": "Trim extremes",
+     "noticed": "A few extreme bill measurements might create a false correlation.",
+     "steps": [
+      {
+       "do": "trim",
+       "column": "bill_length_mm",
+       "side": "both",
+       "percent": 5
+      }
+     ]
+    },
+    {
+     "name": "Use ranks",
+     "noticed": "Extreme outliers in bill dimensions could dominate the association.",
+     "steps": [
+      {
+       "do": "ranks",
+       "column": "bill_length_mm"
+      }
+     ]
+    }
+   ]
+  },
+  "strikes": [
+   [
+    3
+   ]
+  ],
+  "follow": [
+   {
+    "name": "Check by island",
+    "noticed": "Species reverses the bill relationship, but island also groups the data heavily across different types.",
+    "steps": [
+     {
+      "do": "compare_within",
+      "column": "island"
+     }
+    ]
+   }
+  ],
+  "follow_strikes": [],
+  "story_of": "Taking away at most 62 rows of 342 (18.1%) leaves the trend flat. Taking away that many at random never did, in 1,000 tries.",
+  "story": "55 of the 62 rows are Adelie species, so the pattern leans on that group.",
+  "verdict": {
+   "sentence": "Longer penguin bills are shallower overall, but among birds of the same species the longer ones have deeper bills.",
+   "why": "The original pattern reversed when you looked only inside the same species because different species have very different bill shapes.",
+   "next": ""
+  }
+ },
+ {
+  "demo": "berkeley",
+  "sentence": "Men were more likely than women to be admitted.",
+  "when": "2027-01-01",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+   "mascot": "owl",
+   "problem": "",
+   "kind": "difference",
+   "outcome": "admitted",
+   "outcome_yes": "yes",
+   "predictor": "sex",
+   "high": "men",
+   "low": "women",
+   "assigned": "no",
+   "direction": "rises",
+   "unit": "",
+   "parts": [
+    {
+     "text": "Men",
+     "role": "who"
+    },
+    {
+     "text": "were more likely than women",
+     "role": "claim"
+    },
+    {
+     "text": "to be admitted.",
+     "role": "scope"
+    }
+   ],
+   "checks": [
+    {
+     "name": "compare within departments",
+     "noticed": "Department admission rates can drive both sex and overall admission percentages, potentially reversing the apparent effect.",
+     "steps": [
+      {
+       "do": "compare_within",
+       "column": "department"
+      }
+     ]
+    },
+    {
+     "name": "leave out each department",
+     "noticed": "A single large department like A or C might carry the entire difference between men and women.",
+     "steps": [
+      {
+       "do": "leave_out_each",
+       "column": "department"
+      }
+     ]
+    },
+    {
+     "name": "shuffle within departments",
+     "noticed": "The admission advantage for men needs to survive shuffling within each department.",
+     "steps": [
+      {
+       "do": "shuffle_within",
+       "column": "department"
+      }
+     ]
+    }
+   ]
+  },
+  "strikes": [
+   [
+    1,
+    2
+   ],
+   [
+    1,
+    2
+   ]
+  ],
+  "follow": [],
+  "follow_strikes": [],
+  "story_of": "Taking away 548 rows of 4526 (12.1%) leaves the two averages level. Taking away that many at random never did, in 1,000 tries.",
+  "story": "The 548 rows taken away are men and 512 are department A, so the conclusion leans on those rows and deserves a closer look.",
+  "verdict": {
+   "sentence": "Men were more likely than women to be admitted overall, but not when departments were compared directly.",
+   "why": "The raw gap came from men applying more often to departments that admitted everyone easily, rather than from department decisions favoring men.",
+   "next": ""
+  }
+ },
+ {
+  "demo": "nile",
+  "sentence": "The Nile has been steadily shrinking for a hundred years.",
+  "when": "2027-01-01",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+   "mascot": "tortoise",
+   "problem": "",
+   "kind": "association",
+   "outcome": "flow",
+   "predictor": "year",
+   "assigned": "no",
+   "direction": "falls",
+   "unit": "",
+   "parts": [
+    {
+     "text": "The Nile",
+     "role": "who"
+    },
+    {
+     "text": "has been",
+     "role": "cause"
+    },
+    {
+     "text": "steadily shrinking",
+     "role": "claim"
+    },
+    {
+     "text": "for a hundred years.",
+     "role": "scope"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Check for sudden drop",
+     "noticed": "Flow drops sharply from 1093 to 868.9 around 1901 rather than falling steadily.",
+     "steps": [
+      {
+       "do": "one_jump",
+       "column": "year"
+      }
+     ]
+    },
+    {
+     "name": "Check start year sensitivity",
+     "noticed": "Starting at 1871 with 1133 might be a handpicked high point.",
+     "steps": [
+      {
+       "do": "move_window",
+       "column": "year",
+       "value": "1881",
+       "side": "above"
+      }
+     ]
+    },
+    {
+     "name": "Check with ranks",
+     "noticed": "Extreme flow values like 1370 could be pulling the trend down artificially.",
+     "steps": [
+      {
+       "do": "ranks",
+       "column": "flow"
+      }
+     ]
+    }
+   ]
+  },
+  "strikes": [
+   [
+    1,
+    2
+   ],
+   [
+    1,
+    2,
+    3
+   ]
+  ],
+  "follow": [],
+  "follow_strikes": [],
+  "story_of": "Taking away at most 22 rows of 100 (22.0%) leaves the trend flat. Taking away that many at random never did, in 1,000 tries.",
+  "story": "The 22 rows taken away have an average year of 1884, so the trend leans on that part of the history.",
+  "verdict": {
+   "sentence": "There is one sudden drop in the Nile flow after year 1898, and no steady trend on either side of it.",
+   "why": "The steady decline vanished because the whole shift happened in one sudden drop rather than a gradual yearly decrease.",
+   "next": ""
+  }
+ },
+ {
+  "demo": "same",
+  "sentence": "Adelie and Chinstrap penguins weigh the same.",
+  "when": "2027-01-01",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+   "mascot": "penguin",
+   "problem": "",
+   "kind": "same",
+   "outcome": "body_mass_g",
+   "predictor": "species",
+   "high": "Adelie",
+   "low": "Chinstrap",
+   "assigned": "no",
+   "parts": [
+    {
+     "text": "Adelie and Chinstrap penguins",
+     "role": "who"
+    },
+    {
+     "text": "weigh the same",
+     "role": "claim"
+    }
+   ],
+   "checks": [
+    {
+     "name": "Check by sex",
+     "noticed": "Sex is recorded for these penguins and could drive weight differences.",
+     "steps": [
+      {
+       "do": "inside_each",
+       "column": "sex"
+      }
+     ]
+    },
+    {
+     "name": "Check by island",
+     "noticed": "Different islands host different proportions of these species.",
+     "steps": [
+      {
+       "do": "inside_each",
+       "column": "island"
+      }
+     ]
+    },
+    {
+     "name": "Check extreme weights",
+     "noticed": "Body mass has a wide range from 2700 to 6300 g.",
+     "steps": [
+      {
+       "do": "trim",
+       "column": "body_mass_g",
+       "percent": 5.0
+      }
+     ]
+    }
+   ]
+  },
+  "strikes": [
+   [
+    1
+   ]
+  ],
+  "follow": [
+   {
+    "name": "Check by species",
+    "noticed": "Adelie and Chinstrap penguins weigh a similar average (3701 vs 3733), but let us check inside each species.",
+    "steps": [
+     {
+      "do": "inside_each",
+      "column": "species"
+     }
+    ]
+   }
+  ],
+  "follow_strikes": [],
+  "story_of": null,
+  "story": null,
+  "verdict": {
+   "sentence": "Adelie and Chinstrap penguins weigh the same overall, but among females the difference appears.",
+   "why": "Mixing the sexes together hid the real difference between the two species.",
+   "next": ""
+  }
+ },
+ {
+  "demo": "mice",
+  "sentence": "Treated mice score significantly higher than control mice.",
+  "when": "2027-01-01",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+   "mascot": "mouse",
+   "problem": "",
+   "kind": "difference",
+   "outcome": "readout",
+   "predictor": "arm",
+   "high": "treated",
+   "low": "control",
+   "assigned": "yes",
+   "unit": "mouse_id",
+   "parts": [
+    {
+     "text": "Treated mice",
+     "role": "who"
+    },
+    {
+     "text": "score significantly higher than",
+     "role": "claim"
+    },
+    {
+     "text": "control mice",
+     "role": "who"
+    }
+   ],
+   "checks": [
+    {
+     "name": "check mouse repeats",
+     "noticed": "Rows have repeated mouse_id values which might distort the true sample size.",
+     "steps": [
+      {
+       "do": "average_per",
+       "column": "mouse_id"
+      }
+     ]
+    },
+    {
+     "name": "check replicate effect",
+     "noticed": "Replicates might drive the results across arms.",
+     "steps": [
+      {
+       "do": "compare_within",
+       "column": "replicate"
+      }
+     ]
+    },
+    {
+     "name": "leave out each mouse",
+     "noticed": "One specific mouse might be carrying the entire treatment effect.",
+     "steps": [
+      {
+       "do": "leave_out_each",
+       "column": "mouse_id"
+      }
+     ]
+    }
+   ]
+  },
+  "strikes": [
+   [
+    1
+   ],
+   [
+    1
+   ]
+  ],
+  "follow": [
+   {
+    "name": "Drop M07 and average mice",
+    "noticed": "Mouse M07 has a very high average of 2.882 and breaking the mouse level already destroyed the result, so we must check if M07 drives the whole mouse-level effect.",
+    "steps": [
+     {
+      "do": "average_per",
+      "column": "mouse_id"
+     },
+     {
+      "do": "keep_only",
+      "column": "mouse_id",
+      "value": "M07",
+      "side": "below"
+     }
+    ]
+   }
+  ],
+  "follow_strikes": [],
+  "story_of": "Taking away 11 rows of 48 (22.9%) leaves the two averages level. Taking away that many at random never did, in 1,000 tries.",
+  "story": "8 of the 11 rows are treated mice, so the pattern leans on that group.",
+  "verdict": {
+   "sentence": "Treated mice score higher overall, but the pattern leans entirely on mouse M07 and disappears when each mouse gets one averaged value.",
+   "why": "Repeats from the same mice were counted as separate animals, and leaving out just mouse M07 makes the gap vanish.",
+   "next": "Collect data from more mice."
+  }
+ },
+ {
+  "demo": "gentoo",
+  "sentence": "Gentoo penguins are heavier than Adélie penguins.",
+  "when": "2027-01-01",
+  "model": "gemini-3.5-flash-lite",
+  "plan": {
+   "mascot": "penguin",
+   "problem": "",
+   "kind": "difference",
+   "outcome": "body_mass_g",
+   "predictor": "species",
+   "high": "Gentoo",
+   "low": "Adelie",
+   "assigned": "no",
+   "parts": [
+    {
+     "text": "Gentoo penguins",
+     "role": "who"
+    },
+    {
+     "text": "are heavier than",
+     "role": "claim"
+    },
+    {
+     "text": "Adélie penguins.",
+     "role": "who"
+    }
+   ],
+   "checks": [
+    {
+     "name": "compare within islands",
+     "noticed": "Island might drive both species and body mass since Biscoe has heavier penguins and mostly Gentoos.",
+     "steps": [
+      {
+       "do": "compare_within",
+       "column": "island"
+      }
+     ]
+    },
+    {
+     "name": "leave out each island",
+     "noticed": "Biscoe contains most of the Gentoos and might carry the whole result by itself.",
+     "steps": [
+      {
+       "do": "leave_out_each",
+       "column": "island"
+      }
+     ]
+    },
+    {
+     "name": "trim extreme masses",
+     "noticed": "Body mass goes from 2700 to 6300 grams with a wide spread.",
+     "steps": [
+      {
+       "do": "trim",
+       "column": "body_mass_g",
+       "percent": 0.5
+      }
+     ]
+    }
+   ]
+  },
+  "strikes": [],
+  "follow": [],
+  "follow_strikes": [],
+  "story_of": null,
+  "story": null,
+  "verdict": {
+   "sentence": "Gentoo penguins are heavier than Adélie penguins.",
+   "why": "The weight difference held steady when comparing penguins on the same island, leaving out each island one by one, and removing the most extreme weights.",
+   "next": "Collect data from a new island with both species to confirm if the pattern holds further."
+  }
+ }
+]

@@ -108,7 +108,7 @@ What this does and does not show: the data is made up so that the right answer i
 
 A public demo on one key will meet a limit sooner or later, so nothing on the page depends on a single call.
 
-- **Built-in examples** have a saved run in `data/recorded.json`. It holds only what Gemini wrote. Code runs every check again each time. It is used when Gemini does not answer, and in "Watch three examples". The page always says whether a run is live or saved, and [anyone can read one](https://shouldnt-matter.vercel.app/api/tape?demo=penguins). The sentence about who the load-bearing rows are is read from the tape whenever the counts are the same.
+- **Built-in examples** have a saved run in `data/recorded.json`. It holds what Gemini wrote, after the corrections code makes to any run. Code runs every check again each time. It is used when Gemini does not answer, and in "Watch three examples". The page always says whether a run is live or saved, and [anyone can read one](https://shouldnt-matter.vercel.app/api/tape?demo=penguins). The sentence about who the load-bearing rows are is read from the tape whenever the counts are the same.
 - **The live voice** tries a second model, then offers dictation or typing. Calls end after three minutes, or when the tab has been out of sight for twenty seconds.
 - **Reading aloud** falls back to the browser's own voice.
 - **Follow-ups and wording** are extras: if they fail, code's own plain sentence is used.
