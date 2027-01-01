@@ -6,7 +6,8 @@ const plot = new Plot($("plot")), wade = new Wade($("stage"));
 plot.onDraw = p => wade.perch(p);
 let tell = () => {};                       // talk.js listens here when somebody is on the line
 function nameThem() { if ($("talk").hidden || $("talkBtn").getAttribute("aria-expanded") !== "true") $("talkLabel").textContent = `Talk to ${wade.name}`; }
-function become(who, text) { const done = wade.become(who, text); wade.ready = done; setTimeout(nameThem, CALM ? 0 : 340); return done; }
+function become(who, text) { const done = wade.become(who, text); wade.ready = done; return done; }
+wade.onDress = nameThem;
 function mini(who, text) { const s = el("span", "mini"); s.innerHTML = portrait(who, suits(who, text)); return s; }
 const many = n => n.toLocaleString("en-GB");
 let demos = [], demo = null, thing = "rows", src = null, sentence = "", runNo = 0, parts = [], struck = new Set(), base = null, rush = false;

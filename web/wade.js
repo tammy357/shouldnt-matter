@@ -18,6 +18,7 @@ class Wade {
     this.who = who; this.look_ = look; this.cast = CAST[who]; this.name = this.cast.name; this.e.style.setProperty("--alarm", who === "heron" ? 1 : .3); this.e.style.setProperty("--lift", /tortoise|snail/.test(who) ? .16 : 1);     // shells stay on
     this.button.innerHTML = portrait(who, look); this.button.setAttribute("aria-label", `${this.name} the ${this.cast.animal}. Press to poke.`);
     this.pupils = this.e.querySelectorAll(".w-pupil"); this.toes = this.e.querySelector(".w-toes"); if (this.at) this.perch(this.at);
+    if (this.onDress) this.onDress();
   }
 
   // A new question, and maybe a new animal: one hops off, the next hops on.
