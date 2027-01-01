@@ -313,7 +313,7 @@ def test_a_whole_run(app):
 
 def test_the_rows_holding_it_up_are_explained_without_sending_them(app):
     d = app.post("/api/weigh", json={"demo": "penguins"}).json()
-    assert d["story"] == "Most of them are Adelie." and "gone" not in d and d["k"] == 62
+    assert app.post("/api/story", json={"ticket": d["tell"]}).json()["story"] == "Most of them are Adelie." and "gone" not in d and d["k"] == 62
     asked = app.calls[-1][1]["input"]
     assert "Adelie" in asked and "39.1" not in asked
     assert app.post("/api/weigh", json={"csv": "a,b\n1,2\n"}).status_code == 400

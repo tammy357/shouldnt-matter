@@ -98,6 +98,7 @@ function askGuess(n) {          // resolves when they lock one in, or choose not
 async function weighAct(d, id) {
   const box = $("guess"); box.textContent = ""; box.hidden = false;
   const c = el("div", "count"), big = el("b", "", "0"), cap = el("span", "", `of ${many(d.rows)} ${thing} taken away`); c.append(big, cap);
+  const told = d.tell ? post("/api/story", { ticket: d.tell }).catch(() => ({})) : Promise.resolve({});
   showChart(); await plot.reset(200); key();
   if (d.k == null) {
     box.append(el("h2", "", "Wade is not going anywhere.")); wade.strain(0); wade.mood("proud", "Not budging.");
@@ -122,9 +123,10 @@ async function weighAct(d, id) {
     const q = guess / d.k; if (guess !== d.k) box.append(el("p", "", q > 1.35 ? "It was leaning on fewer than you thought." : q < .74 ? "It was sturdier than you thought." : "Very close."));
   }
   box.append(el("p", "", d.note));
-  if (d.story) box.append(el("p", "story", d.story));
-  else if (d.who && d.who[0]) { const w = d.who[0]; box.append(el("p", "", `${many(w.here)} of them have ${words(w.column)} ${w.level}.`)); }
-  if (guess != null || !rush) await sleep(d.story ? 4200 : 2600);
+  const plain = d.who && d.who[0] ? el("p", "", `${many(d.who[0].here)} of them have ${words(d.who[0].column)} ${d.who[0].level}.`) : el("p");
+  box.append(plain);
+  told.then(t => { if (t.story && box.contains(plain)) plain.replaceWith(el("p", "story", t.story)); });
+  await sleep(guess != null ? 4000 : 3000);
   await wade.climb(); wade.strain(0); wade.mood("idle", "");
 }
 

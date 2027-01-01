@@ -358,16 +358,32 @@ def weigh(req: WeighRequest, request: Request):
         raise HTTPException(422, "There is no pattern here to hold up.")
     d = weight.weigh(w, c, engine.sample_rows(w))
     gone = d.pop("gone", None)
-    d["note"], d["story"] = weight.say(d, c), None
+    d["note"], d["tell"] = weight.say(d, c), None
     if gone and len(gone) >= 5:          # the average of one or two rows would be the rows themselves
-        mask = w.index.isin(gone)
-        avgs = [f"- average {n}: {w.loc[mask, k].mean():.4g} in those rows, {w.loc[~mask, k].mean():.4g} in the rest"
-                for n, k in ((c.outcome, "_y"), (c.predictor, "_x")) if k == "_y" or c.kind == "association"]
-        try:
-            d["story"] = gemini.who(sentence, d["note"], d["who"], avgs)
-        except Exception as exc:                      # noqa: BLE001 - the numbers stand without it
-            print(f"no story: {exc}", file=sys.stderr)
+        mask, avgs = w.index.isin(gone), []
+        if c.outcome_yes:
+            avgs.append(f"- of the rows taken away, {w.loc[mask, '_y'].mean():.0%} have {c.outcome} = {c.outcome_yes}; "
+                        f"of the rows left, {w.loc[~mask, '_y'].mean():.0%} do")
+        for name, k in ((c.outcome, "_y"), (c.predictor, "_x")):
+            if (k == "_y" and not c.outcome_yes) or (k == "_x" and c.kind == "association"):
+                avgs.append(f"- average {name}: {w.loc[mask, k].mean():.4g} in the rows taken away, "
+                            f"{w.loc[~mask, k].mean():.4g} in the rows left")
+        d["tell"] = _ticket({"tell": [sentence, d["note"], d["who"], avgs]})
     return d
+
+
+@app.post("/api/story")
+def story(req: SayRequest, request: Request):
+    """Gemini says who those rows are. Separate, so the numbers never wait for it."""
+    told = _open(req.ticket).get("tell")
+    if not told:
+        raise HTTPException(400, "There is nothing to explain.")
+    _ease(request)
+    try:
+        return {"story": gemini.who(*told)}
+    except Exception as exc:                          # noqa: BLE001 - the numbers stand without it
+        print(f"no story: {exc}", file=sys.stderr)
+        return {"story": None}
 
 
 @app.post("/api/say")
