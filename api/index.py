@@ -202,37 +202,20 @@ def health():
 
 @app.get("/api/selftest")
 def selftest():
-    """Which exact call shapes work from here, and how fast. No secrets: only
-    the kind of error and its first line, with anything key-shaped removed."""
+    """Which models answer from here, and how fast. No secrets: only the kind
+    of error and its first line, with anything key-shaped removed."""
     from google import genai
 
-    def safe(exc: Exception) -> str:
-        return re.sub(r"AIza[\w-]+", "[key]", f"{type(exc).__name__}: {exc}")[:300]
-
-    tiny = {"type": "object", "required": ["word"], "properties": {"word": {"type": "string"}}}
-    key = os.environ.get("GEMINI_API_KEY", "")
-    client = genai.Client(api_key=key, http_options={"timeout": 9000})
-    json_format = {"type": "text", "mime_type": "application/json", "schema": tiny}
-
-    def shapes():
-        for model in ("gemini-helium", "gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash"):
-            yield f"{model} plain", lambda m=model: client.interactions.create(
-                model=m, input="Say hello.", store=False).output_text
-            yield f"{model} json", lambda m=model: client.interactions.create(
-                model=m, input="Say hello in JSON.", store=False, response_format=json_format).output_text
-            yield f"{model} json+thinking", lambda m=model: client.interactions.create(
-                model=m, input="Say hello in JSON.", store=False, response_format=json_format,
-                generation_config={"thinking_level": "low"}).output_text
-        yield "gemini-helium generate_content", lambda: client.models.generate_content(
-            model="gemini-helium", contents="Say hello.").text
-
-    out: dict[str, Any] = {"key_present": bool(key), "timeout_ms": 9000}
-    for label, call in shapes():
+    client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY", ""), http_options={"timeout": 5000})
+    out: dict[str, Any] = {"order": gemini._order(), "timeout_ms": gemini.TIMEOUT_MS}
+    for model in gemini.MODELS:
         started = time.time()
         try:
-            out[label] = {"ok": True, "got": str(call())[:80], "s": round(time.time() - started, 1)}
+            got = client.interactions.create(model=model, input="Say hello.", store=False).output_text
+            out[model] = {"ok": True, "got": str(got)[:60], "s": round(time.time() - started, 1)}
         except Exception as exc:                      # noqa: BLE001 - this endpoint exists to report them
-            out[label] = {"ok": False, "error": safe(exc), "s": round(time.time() - started, 1)}
+            out[model] = {"ok": False, "s": round(time.time() - started, 1),
+                          "error": re.sub(r"AIza[\w-]+", "[key]", f"{type(exc).__name__}: {exc}")[:220]}
     return out
 
 

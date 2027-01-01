@@ -27,8 +27,15 @@ import pandas as pd
 
 from .recipes import STEPS, labels
 
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-helium")
-FALLBACK = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+# Tried in order, best first. A model that is unreachable from here costs one
+# short timeout, once, and is then skipped for the life of this process.
+MODELS = [m.strip() for m in os.environ.get(
+    "GEMINI_MODELS", "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite").split(",") if m.strip()]
+MODEL = os.environ.get("GEMINI_MODEL") or MODELS[0]
+FALLBACK = os.environ.get("GEMINI_FALLBACK_MODEL", MODELS[-1])
+TIMEOUT_MS = int(os.environ.get("GEMINI_TIMEOUT_MS", "8000"))
+_working: list[str] = []          # first model that answered, remembered while warm
+_dead: set[str] = set()
 DECISION = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-2")
 FEW = 12
 
@@ -42,39 +49,49 @@ def _client(**http: Any):
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise GeminiError("GEMINI_API_KEY is not set on the server")
-    options = {"timeout": int(os.environ.get("GEMINI_TIMEOUT_MS", "20000")), **http}
+    options = {"timeout": TIMEOUT_MS, **http}
     if os.environ.get("GEMINI_BASE_URL"):           # used by the tests
         options["base_url"] = os.environ["GEMINI_BASE_URL"]
     return genai.Client(api_key=key, http_options=options)
 
 
+def _order() -> list[str]:
+    """Models to try, best first, with ones that have already failed dropped."""
+    wanted = ([os.environ["GEMINI_MODEL"]] if os.environ.get("GEMINI_MODEL") else []) + MODELS
+    seen, out = set(), []
+    for m in _working + wanted:
+        if m not in seen:
+            seen.add(m)
+            out.append(m)
+    alive = [m for m in out if m not in _dead]
+    return alive or out[-1:]
+
+
 def _ask(system: str, prompt: str, schema: dict[str, Any], think: str) -> tuple[dict[str, Any], str]:
-    """One structured answer. Helium first, then Flash-Lite, then the older
-    generateContent route, with a short random wait if Google says slow down."""
+    """One structured answer, from the best model that will actually reply."""
     client, last = _client(), None
-    for model in (MODEL, FALLBACK):
+    for model in _order():
         for attempt in range(2):
             try:
                 it = client.interactions.create(
                     model=model, input=prompt, system_instruction=system, store=False,
                     generation_config={"thinking_level": think},
                     response_format={"type": "text", "mime_type": "application/json", "schema": schema})
-                return json.loads(it.output_text), model
+                answer = json.loads(it.output_text)
+                if not _working or _working[0] != model:
+                    _working[:] = [model]
+                return answer, model
             except Exception as exc:
                 last = exc
-                print(f"gemini {model}: {type(exc).__name__}: {str(exc)[:300]}", file=sys.stderr)
+                print(f"gemini {model}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
                 code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
                 if code in (429, 503) and attempt == 0:
                     time.sleep(0.8 + random.random())
                     continue
+                if not isinstance(exc, (json.JSONDecodeError, ValueError)):
+                    _dead.add(model)
                 break
-    try:
-        r = client.models.generate_content(model=MODEL, contents=prompt, config={
-            "system_instruction": system, "response_mime_type": "application/json",
-            "response_json_schema": schema})
-        return json.loads(r.text), MODEL
-    except Exception as exc:
-        raise GeminiError(f"{exc} (after {last})") from exc
+    raise GeminiError(str(last)[:300])
 
 
 # --------------------------------------------------------------- what it sees
