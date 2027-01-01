@@ -246,8 +246,7 @@ write "8 of the 11 rows are treated mice", never "8 mice". Turn column names int
 ordinary words, and never write "equal to".
 
 Do not say whether the number is large or small, and never write "just", "only",
-"handful" or "few" about it. When it is more than a quarter of the rows, say the
-pattern is shared widely instead of asking for a closer look.
+"handful" or "few" about it.
 
 Everyone reading is clever and nobody is a statistician. Use only numbers you
 are given. Do not say the conclusion is false: leaning on a few rows is a reason
@@ -276,7 +275,8 @@ pattern reversing once like is compared with like, say that. Never claim a
 cause.
 why: what went wrong, or what it survived, in everyday words.
 next: the one new thing to collect or record that would settle it. Never suggest
-a check that has already been run.
+a check that has already been run. When the pattern vanished or reversed among
+those alike, that already explains it, so leave next empty.
 
 (The pattern was in the raw data before the checks, so do not deny it.) Say both
 halves plainly, and describe the check that was really run:
@@ -440,7 +440,7 @@ def verdict(sentence: str, findings: list[dict[str, Any]], rows: int, facts: lis
     means the whole answer is thrown away."""
     seen = f"The sentence: {sentence}\nRows of data: {rows}\n\n{_results(findings)}"
     if facts:
-        seen += "\n\nTRUE, WORKED OUT BY CODE. Your sentence has to say all of it, in natural words\n" + "\n".join(f"- {f}" for f in facts)
+        seen += "\n\nTRUE, WORKED OUT BY CODE. A reader of your sentence must learn all of this, but do not copy these stiff lines. Say it the way the person would, reusing the words of their own sentence, in at most 26 words\n" + "\n".join(f"- {f}" for f in facts)
     ask = seen
     for last in (False, True):
         d, model = _ask(VERDICT_SYSTEM, ask, VERDICT, "low")
