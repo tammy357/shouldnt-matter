@@ -143,7 +143,9 @@ async function weighAct(d, id) {
 let busy = false, decisive = null;
 function lock(on) { busy = on; $("run").disabled = on; $("skip").hidden = !on; document.querySelectorAll("#list button,#own button,#ask button,#world button").forEach(x => { x.disabled = on; }); }
 
-async function run() {
+let tourNo = 0;
+async function run(how) {
+  const show = !!how && how.show === true; if (!show) endTour();
   const id = ++runNo; rush = false; decisive = null; lock(true); $("skip").hidden = true;
   $("notes").textContent = ""; $("answer").hidden = true; $("guess").hidden = true; guess = null; setSentence(sentence);
   wade.climb(); wade.strain(0); wade.mood("think", "Hmm. Let me read that.");
@@ -151,14 +153,14 @@ async function run() {
   let weigh = null, ready = null;
   if (own && demo.kind !== "same") {       // an example's claim is known, so the guess can fill the wait
     weigh = post("/api/weigh", { ...src }).catch(() => null);
-    ready = askGuess(demo.plot.rows); wade.mood("guess", "How few would tip me?", 4200);
-    ready.then(() => { if (id === runNo && $("skip").hidden) wade.mood("think"); });
+    if (!show) ready = askGuess(demo.plot.rows); wade.mood("guess", "How few would tip me?", 4200);
+    if (ready) ready.then(() => { if (id === runNo && $("skip").hidden) wade.mood("think"); });
   }
   const t0 = Date.now(), clock = setInterval(() => status(`Gemini is reading the sentence and deciding what to test. ${(s => s + (s === 1 ? " second" : " seconds"))(Math.round((Date.now() - t0) / 1000))}.`), 500);
   status("Gemini is reading the sentence and deciding what to test.");
   if (innerWidth <= 1020 && !ready) $("claim").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" });
   try {
-    const d = await post("/api/plan", { ...src, sentence, who: (demo && demo.who) || "" }); clearInterval(clock); if (id !== runNo) return;
+    const d = await post("/api/plan", { ...src, sentence, who: (demo && demo.who) || "", saved: show }); clearInterval(clock); if (id !== runNo) return;
     become((demo && demo.who) || d.who, sentence); base = d.base; setSentence(sentence, d.parts); $("figure").hidden = false; plot.load(d.plot); calmCaption();
     if (!d.stands) {
       $("guess").hidden = true; wade.mood("broke", "I can't even stand on that.", 5000);
@@ -173,7 +175,7 @@ async function run() {
     let last = null;
     const more = post("/api/followup", { ...src, ticket: d.ticket }).catch(() => ({ findings: [], ticket: d.ticket }))
       .then(m => { last = post("/api/verdict", { ticket: m.ticket }).catch(() => null); return m; });
-    if (d.earlier) $("notes").append(el("p", "hint", "Google is busy just now, so these are checks Gemini proposed for this example a little earlier. Code is running them fresh."));
+    $("notes").append(el("p", "hint", !d.earlier ? "Live run. Gemini answered just now." : `${show ? "Saved run" : "Google is busy just now, so this is a saved run"}. Gemini wrote its part ${d.saved_on ? "on " + new Date(d.saved_on + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "a little earlier"}. Code is running every check again now.`));
     if (!weigh && d.plot.kind !== "same") { weigh = post("/api/weigh", { ...src, ticket: d.ticket }).catch(() => null); ready = askGuess(d.plot.rows); wade.mood("guess", "How few would tip me?", 4200); }
     if (weigh) {
       status("Gemini has chosen its checks. Lock in your guess to go on.");
@@ -184,7 +186,7 @@ async function run() {
       if (id !== runNo) return;
     }
     const order = f => FAIL.has(f.verdict) ? 0 : ASIDE.has(f.verdict) ? 2 : 1;
-    const show = async list => {
+    const play = async list => {
       for (const f of [...list].sort((a, b) => order(a) - order(b))) {
         if (id !== runNo) return;
         const b = note(f);
@@ -201,10 +203,10 @@ async function run() {
       }
     };
     if (innerWidth <= 1020) $("claim").scrollIntoView({ behavior: "smooth", block: "start" });
-    wade.mood("idle"); status("Code is running every check on the data."); await show(d.findings);
+    wade.mood("idle"); status("Code is running every check on the data."); await play(d.findings);
     status("Gemini has seen the results and is deciding what to ask next."); wade.mood("think");
     const m = await more; if (id !== runNo) return;
-    if (m.findings.length) { status("Gemini asked a follow-up."); await show(m.findings); }
+    if (m.findings.length) { status("Gemini asked a follow-up."); await play(m.findings); }
     status("Gemini is writing what this data does support."); wade.mood("write", "");
     const v = await last; if (id !== runNo) return;
     const all = [...d.findings, ...m.findings], ran = all.filter(f => f.verdict !== "refused").length, bad = all.filter(f => FAIL.has(f.verdict)).length;
@@ -215,6 +217,20 @@ async function run() {
   } catch (e) { if (id === runNo) { $("guess").hidden = true; status(e.message, true); tell(`The test did not finish: ${e.message}`); wade.mood("idle", "Try me again.", 4000); } }
   finally { clearInterval(clock); if (id === runNo) { lock(false); $("run").textContent = "Run it again"; } }
 }
+// ---- three saved examples, one after the other, for anyone who would rather watch
+function endTour() { tourNo++; $("tour").textContent = "Watch three examples"; }
+async function tour() {
+  if ($("tour").textContent !== "Watch three examples") { endTour(); rush = true; return; }
+  endTour(); const t = tourNo, wait = ms => new Promise(r => setTimeout(r, ms)); $("tour").textContent = "Stop the tour";
+  for (const k of ["penguins", "berkeley", "gentoo"]) {
+    const d = demos.find(x => x.key === k); if (!d) continue;
+    choose(d, true); scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); await wait(1800); if (t !== tourNo) return;
+    await run({ show: true }); if (t !== tourNo) return;
+    await wait(7000); if (t !== tourNo) return;
+  }
+  endTour(); status("That was three saved runs. Now try one live: press “Run it again”, or claim something of your own below.");
+}
+$("tour").onclick = tour;
 let playing = null;
 function hear(v) {
   const b = el("button", "plain", `Hear ${wade.name} read it`); b.type = "button";
@@ -246,7 +262,8 @@ function answer(v, bad) {
 }
 
 // ---- choosing what to test
-function choose(d) {
+function choose(d, touring) {
+  if (touring !== true) endTour();
   runNo++; lock(false); if (playing) { playing(); playing = null; } demo = d; thing = d.thing || "rows"; $("guess").hidden = true;
   history.replaceState(null, "", d === demos[0] ? location.pathname : "#" + d.key); src = { demo: d.key }; base = d.base; $("about").textContent = d.about + ".";
   $("run").textContent = "Try to break it"; $("answer").hidden = true; $("notes").textContent = ""; $("figure").hidden = false;
@@ -276,7 +293,7 @@ function showSources(list, what, gap) {
 $("world").onsubmit = async e => {
   e.preventDefault(); if (busy) return; const s = $("worldText").value.trim() || $("worldText").placeholder;
   if (s.length < 8) { $("worldText").focus(); return status("Write a whole sentence about countries or US states.", true); }
-  const id = ++runNo; lock(true); $("skip").hidden = true; $("notes").textContent = ""; $("answer").hidden = $("guess").hidden = true; showSources(null); key(); caption("");
+  endTour(); const id = ++runNo; lock(true); $("skip").hidden = true; $("notes").textContent = ""; $("answer").hidden = $("guess").hidden = true; showSources(null); key(); caption("");
   $("about").textContent = "Your claim, public data."; setSentence(s); $("figure").hidden = false; scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" });
   plot.blank(); wade.climb(); if (CLAIMS[s]) become(CLAIMS[s], s); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
   const t0 = Date.now(), tick = () => status(`Gemini is looking for public numbers that could test this. ${Math.round((Date.now() - t0) / 1000)} seconds.`), clock = setInterval(tick, 500); tick();

@@ -64,13 +64,15 @@ PER_DAY = int(os.environ.get("LIMIT_PER_DAY", "400"))
 _recent: dict[str, deque] = defaultdict(deque)
 _small: dict[str, deque] = defaultdict(deque)     # the cheaper calls that follow a run
 
-# Gemini's most recent plan for each built-in example. If Google is busy when
-# a visitor presses the button, the last one is used and the page says so.
-# recorded.json, made by trial/record_examples.py, does the same after a restart.
+# Gemini's most recent plan for each built-in example, for when Google is busy.
 _plans: dict[tuple[str, str], dict[str, Any]] = {}
+
+# A tape is one whole run of an example: everything Gemini wrote, and nothing
+# code worked out. Playing one costs no Gemini calls. Code still runs every
+# check fresh, and the page says it is a saved run.
+_tapes: dict[tuple[str, str], dict[str, Any]] = {}
 if (DATA / "recorded.json").exists():
-    for _r in json.loads((DATA / "recorded.json").read_text()):
-        _plans[(_r["demo"], _r["sentence"])] = _r["plan"]
+    _tapes = {(t["demo"], t["sentence"]): t for t in json.loads((DATA / "recorded.json").read_text())}
 _sounds: dict[tuple[str, str], tuple[bytes, str]] = {}
 _calls: dict[str, Any] = {"date": "", "n": 0, "by": defaultdict(int)}
 VOICE_PER_DAY = int(os.environ.get("LIMIT_VOICE_PER_DAY", "60"))
@@ -142,6 +144,7 @@ class Source(BaseModel):
 class PlanRequest(Source):
     sentence: str = Field(min_length=8, max_length=300)
     who: str = Field(default="", max_length=20)          # the animal already on the line, if the data has one
+    saved: bool = False                                  # the tour plays saved runs on purpose
 
 
 class FindRequest(BaseModel):
@@ -253,7 +256,8 @@ def _brief(f: dict[str, Any]) -> dict[str, Any]:
     return {k: f.get(k) for k in ("name", "did", "verdict", "note", "after", "strikes", "reversed", "steps")}
 
 
-def _judge(raw: list[dict[str, Any]], w, c, base, sentence, parts, seen: set[str]) -> tuple[list[dict[str, Any]], bool]:
+def _judge(raw: list[dict[str, Any]], w, c, base, sentence, parts, seen: set[str],
+           taped: list[list[int]] | None = None) -> tuple[list[dict[str, Any]], bool]:
     out = []
     for r in raw:
         f = engine.check(w, c, base, r)
@@ -263,7 +267,10 @@ def _judge(raw: list[dict[str, Any]], w, c, base, sentence, parts, seen: set[str
         seen.add(key)
         out.append(f)
     failed = [f for f in out if f["verdict"] in engine.FAILS]
-    strikes, fast = gemini.phrases(sentence, parts, failed)
+    if taped is not None and len(taped) == len(failed):
+        strikes, fast = taped, True
+    else:
+        strikes, fast = gemini.phrases(sentence, parts, failed)
     for f, s in zip(failed, strikes):
         f["strikes"] = s
     return out, fast
@@ -334,15 +341,20 @@ def find(req: FindRequest, request: Request):
 def make_plan(req: PlanRequest, request: Request):
     """Gemini reads the sentence and invents checks. Code runs all of them."""
     df, sentence = _load(req), " ".join(req.sentence.split())
-    _brake(request)
     earlier, spot = False, (req.demo or "", sentence)
-    try:
-        reading, model = gemini.plan(df, sentence)
-    except Exception as exc:                          # noqa: BLE001 - never a blank page
-        if not req.demo or spot not in _plans:
-            raise _busy(exc) from None
-        print(f"using an earlier plan: {exc}", file=sys.stderr)
-        reading, model, earlier = _plans[spot], None, True
+    tape, playing = _tapes.get(spot), None
+    if req.saved and tape:
+        _ease(request)
+        reading, model, earlier, playing = tape["plan"], None, True, tape
+    else:
+        _brake(request)
+        try:
+            reading, model = gemini.plan(df, sentence, **({"patience": 8} if tape else {}))
+        except Exception as exc:                      # noqa: BLE001 - never a blank page
+            if not tape and spot not in _plans:
+                raise _busy(exc) from None
+            print(f"using an earlier plan: {exc}", file=sys.stderr)
+            reading, model, earlier, playing = tape["plan"] if tape else _plans[spot], None, True, tape
     try:
         w, c = _ready(df, _claim(reading, df))
     except ValueError as exc:
@@ -352,15 +364,16 @@ def make_plan(req: PlanRequest, request: Request):
     base = of(w, c)
     parts = gemini.tidy_parts(sentence, reading.get("parts"))
     out = {"claim": c.as_dict(), "parts": parts, "base": base.as_dict(), "plot": engine.base_plot(w, c),
-           "model": model, "earlier": earlier, "findings": [], "stands": base.holds,
+           "model": model, "earlier": earlier, "saved_on": playing["when"] if playing else None, "findings": [], "stands": base.holds,
            "who": DEMOS[req.demo].get("who", "heron") if req.demo else cast.pick(req.who or reading.get("mascot"))}
     if not base.holds:
         return out | {"ticket": None}
     seen: set[str] = set()
     checks = reading.get("checks") or []
-    out["findings"], out["decision_model_used"] = _judge(checks + world.owed(df, checks), w, c, base, sentence, parts, seen)
+    out["findings"], out["decision_model_used"] = _judge(checks + world.owed(df, checks), w, c, base, sentence, parts, seen,
+                                                          playing and playing["strikes"])
     out["findings"] += _cause(reading, parts, c)
-    out["ticket"] = _ticket({"who": out["who"], "sentence": sentence, "claim": c.as_dict(), "parts": parts, "seen": sorted(seen),
+    out["ticket"] = _ticket({"tape": list(spot) if playing else None, "who": out["who"], "sentence": sentence, "claim": c.as_dict(), "parts": parts, "seen": sorted(seen),
                              "rows": len(w), "findings": [_brief(f) for f in out["findings"]]})
     return out
 
@@ -374,12 +387,13 @@ def followup(req: NextRequest, request: Request):
         raise HTTPException(409, "The follow-up for this run has already been done.")
     c = Claim(**t["claim"])
     w = prepare(df, c)
+    tape = _tapes.get(tuple(t.get("tape") or ()))
     try:
-        raw, _ = gemini.follow_up(df, t["sentence"], t["findings"])
+        raw = tape["follow"] if tape else gemini.follow_up(df, t["sentence"], t["findings"])[0]
     except Exception as exc:                          # noqa: BLE001 - a follow-up is a bonus
         print(f"no follow-up: {exc}", file=sys.stderr)
         raw = []
-    more, _ = _judge(raw, w, c, of(w, c), t["sentence"], t["parts"], set(t["seen"]))
+    more, _ = _judge(raw, w, c, of(w, c), t["sentence"], t["parts"], set(t["seen"]), tape and tape["follow_strikes"])
     more = [f for f in more if f["verdict"] != "refused"]
     t["findings"] += [_brief(f) for f in more]
     t["done"] = True
@@ -403,9 +417,16 @@ def weigh(req: WeighRequest, request: Request):
     w, c = _ready(df, c)
     if c.kind == "same":
         raise HTTPException(422, "There is no pattern here to hold up.")
+    d, told = _about_rows(df, w, c, sentence)
+    d["tell"] = _ticket({"tell": told}) if told else None
+    return d
+
+
+def _about_rows(df: pd.DataFrame, w: pd.DataFrame, c: Claim, sentence: str) -> tuple[dict[str, Any], list[Any] | None]:
+    told = None
     d = weight.weigh(w, c, engine.sample_rows(w))
     gone = d.pop("gone", None)
-    d["note"], d["tell"] = weight.say(d, c), None
+    d["note"] = weight.say(d, c)
     if gone and "place" in w.columns:      # their own table, told back to them: which places these are
         d["places"] = [str(p) for p in w["place"].iloc[gone[:12]]]
     if gone and len(gone) >= 5:          # the average of one or two rows would be the rows themselves
@@ -417,8 +438,8 @@ def weigh(req: WeighRequest, request: Request):
             if (k == "_y" and not c.outcome_yes) or (k == "_x" and c.kind == "association"):
                 avgs.append(f"- average {name}: {w.loc[mask, k].mean():.4g} in the rows taken away, "
                             f"{w.loc[~mask, k].mean():.4g} in the rows left")
-        d["tell"] = _ticket({"tell": [sentence, d["note"], d["who"], avgs]})
-    return d
+        told = [sentence, d["note"], d["who"], avgs]
+    return d, told
 
 
 @app.post("/api/story")
@@ -428,6 +449,9 @@ def story(req: SayRequest, request: Request):
     if not told:
         raise HTTPException(400, "There is nothing to explain.")
     _ease(request)
+    for tape in _tapes.values():                      # the same sentence and the same counts have one answer
+        if tape["sentence"] == told[0] and tape["story_of"] == told[1]:
+            return {"story": tape["story"]}
     try:
         return {"story": gemini.who(*told)}
     except Exception as exc:                          # noqa: BLE001 - the numbers stand without it
@@ -480,6 +504,59 @@ def voice(req: VoiceRequest, request: Request):
         raise HTTPException(503, "The live line is not answering just now.") from exc
 
 
+def _facts(t: dict[str, Any], failed: bool) -> list[str]:
+    return plain.facts(Claim(**t["claim"]), t["findings"]) if failed and t.get("claim") else []
+
+
+def record(demo: str, sentence: str) -> dict[str, Any]:
+    """Run one example with Gemini and keep what Gemini wrote. Any step that
+    Google does not answer raises, so a tape is never half a run."""
+    df = pd.read_csv(DATA / DEMOS[demo]["file"])
+    reading, model = gemini.plan(df, sentence)
+    w, c = _ready(df, _claim(reading, df))
+    base, parts, seen = of(w, c), gemini.tidy_parts(sentence, reading.get("parts")), set()
+    tape = {"demo": demo, "sentence": sentence, "when": time.strftime("%Y-%m-%d", time.gmtime()), "model": model, "plan": reading,
+            "strikes": [], "follow": [], "follow_strikes": [], "story_of": None, "story": None, "verdict": None}
+    if not base.holds:
+        return tape
+    checks = reading.get("checks") or []
+    found, ok = _judge(checks + world.owed(df, checks), w, c, base, sentence, parts, seen)
+    tape["strikes"] = [f["strikes"] for f in found if f["verdict"] in engine.FAILS]
+    t = {"sentence": sentence, "claim": c.as_dict(), "rows": len(w), "findings": [_brief(f) for f in found + _cause(reading, parts, c)]}
+    tape["follow"], _ = gemini.follow_up(df, sentence, t["findings"])
+    more, ok2 = _judge(tape["follow"], w, c, base, sentence, parts, seen)
+    tape["follow_strikes"] = [f["strikes"] for f in more if f["verdict"] in engine.FAILS]
+    if not (ok and ok2):
+        raise gemini.GeminiError("the decision model did not answer")
+    t["findings"] += [_brief(f) for f in more if f["verdict"] != "refused"]
+    if c.kind != "same":
+        told = _about_rows(df, w, c, sentence)[1]
+        if told:
+            tape["story_of"], tape["story"] = told[1], gemini.who(*told)
+    v = gemini.verdict(sentence, t["findings"], t["rows"], _facts(t, any(f["verdict"] in engine.FAILS for f in t["findings"])))
+    tape["verdict"] = {k: v[k] for k in ("sentence", "why", "next")}
+    return tape
+
+
+@app.get("/api/tape")
+def tape(request: Request, response: Response, demo: str = Query(max_length=20)):
+    """The saved run of an example, exactly as it is kept: what Gemini wrote,
+    so anybody can read it. If none is kept yet, one is made and the edge holds it."""
+    if demo not in DEMOS:
+        raise HTTPException(404, "There is no example with that name.")
+    spot = (demo, DEMOS[demo]["sentence"])
+    if spot not in _tapes:
+        _brake(request)
+        try:
+            got = record(*spot)
+        except Exception as exc:                      # noqa: BLE001
+            response.headers["Cache-Control"] = "no-store"
+            raise _busy(exc) from None
+        response.headers["Cache-Control"] = "public, max-age=0, s-maxage=86400"
+        return got
+    return _tapes[spot]
+
+
 def _own_words(t: dict[str, Any]) -> dict[str, Any]:
     """What code can say by itself, led by the check that explains the most."""
     bad = [f for f in t["findings"] if f["verdict"] in engine.FAILS]
@@ -501,8 +578,9 @@ def last_word(req: NextRequest, request: Request):
     t = _open(req.ticket)
     _ease(request)
     failed = any(f["verdict"] in engine.FAILS for f in t["findings"])
+    tape = _tapes.get(tuple(t.get("tape") or ()))
     try:
-        v = gemini.verdict(t["sentence"], t["findings"], t["rows"], plain.facts(Claim(**t["claim"]), t["findings"]) if failed and t.get("claim") else [])
+        v = dict(tape["verdict"], model=None) if tape else gemini.verdict(t["sentence"], t["findings"], t["rows"], _facts(t, failed))
     except Exception as exc:                          # noqa: BLE001 - code's own words will do
         print(f"plain verdict used: {exc}", file=sys.stderr)
         v = _own_words(t) if failed else {"sentence": t["sentence"], "why": "Nothing that was tried could break it.",

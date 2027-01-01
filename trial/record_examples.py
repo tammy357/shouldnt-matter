@@ -1,27 +1,33 @@
-"""Ask Gemini for its plan for every built-in example and keep the answers in
-data/recorded.json. The live app always asks Gemini first. It only falls back
-to these if Google does not answer, and says so on the page.
+"""Keep one whole run of every built-in example in data/recorded.json.
 
     GEMINI_API_KEY=... python trial/record_examples.py
+
+A tape holds only what Gemini wrote: its checks, which words it struck, its
+sentences. Code always runs the checks again. Tapes are played when Google is
+busy and in the "Watch three examples" tour, and the page says so both times.
+Sentences already on tape are left alone; delete one from the file to redo it.
 """
 import json
 import sys
 import time
 from pathlib import Path
 
-import pandas as pd
-
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from referee import gemini  # noqa: E402
+from api import index  # noqa: E402
 
-out = []
-for d in json.loads((ROOT / "data/demos.json").read_text())["demos"]:
-    if d.get("hidden"):
-        continue
-    for s in [d["sentence"], *d.get("ask", [])]:
-        plan, model = gemini.plan(pd.read_csv(ROOT / "data" / d["file"]), s)
-        out.append({"demo": d["key"], "sentence": s, "model": model, "plan": plan})
-        print(model, "|", s, "|", "; ".join(c["name"] for c in plan["checks"]))
-        time.sleep(4)
-(ROOT / "data/recorded.json").write_text(json.dumps(out, indent=1) + "\n")
+OUT = ROOT / "data" / "recorded.json"
+tapes = json.loads(OUT.read_text()) if OUT.exists() else []
+have = {(t["demo"], t["sentence"]) for t in tapes}
+for d in index.DEMOS.values():
+    for s in [] if d.get("hidden") else [d["sentence"], *d.get("ask", [])]:
+        if (d["key"], s) in have:
+            continue
+        try:
+            tapes.append(index.record(d["key"], s))
+        except Exception as exc:  # noqa: BLE001
+            print(f"not this time: {s} ({str(exc)[:100]})")
+            continue
+        OUT.write_text(json.dumps(tapes, indent=1, ensure_ascii=False) + "\n")
+        print("kept:", s)
+        time.sleep(20)

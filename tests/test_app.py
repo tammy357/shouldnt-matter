@@ -651,3 +651,63 @@ def test_a_group_named_with_another_groups_count_is_rewritten(monkeypatch):
     monkeypatch.setattr(gemini, "_ask", lambda *a, **k: ({"sentence": wrong}, "m"))
     monkeypatch.setattr(gemini, "says", lambda *a: [])
     assert gemini.who("s", "548 of 4526 rows", rows, []).startswith("512 of the 548 rows taken away have department A")
+
+
+def _tape(app, monkeypatch):
+    """One run recorded against the stand-in, then put where the server looks."""
+    t = app.get("/api/tape?demo=penguins").json()
+    spot = (t["demo"], t["sentence"])
+    monkeypatch.setitem(app.index._tapes, spot, t)
+    app.calls.clear()
+    return t
+
+
+def test_a_saved_run_plays_whole_without_asking_gemini(app, monkeypatch):
+    t = _tape(app, monkeypatch)
+    assert t["verdict"]["sentence"] == TRUER["sentence"] and t["strikes"] == [[1]] and "55 of the 62" in t["story"]
+    d = app.post("/api/plan", json=SAY | {"saved": True}).json()
+    assert d["earlier"] and d["saved_on"] == t["when"] and d["findings"][0]["verdict"] == "broke" and d["findings"][0]["strikes"] == [1]
+    w = app.post("/api/weigh", json={"demo": "penguins"}).json()
+    assert app.post("/api/story", json={"ticket": w["tell"]}).json()["story"] == t["story"]
+    m = app.post("/api/followup", json={"demo": "penguins", "ticket": d["ticket"]}).json()
+    assert m["findings"][0]["verdict"] == "broke"
+    v = app.post("/api/verdict", json={"ticket": m["ticket"]}).json()
+    assert v["sentence"] == TRUER["sentence"] and v["failed"] and v["voice"]
+    assert app.get("/api/tape?demo=penguins").json() == t and app.calls == []
+
+
+def test_a_saved_run_steps_in_when_google_is_busy(app, monkeypatch):
+    t = _tape(app, monkeypatch)
+    def busy(*a, **k):
+        raise app.index.gemini.GeminiError("busy")
+    monkeypatch.setattr(app.index.gemini, "plan", busy)
+    d = app.post("/api/plan", json=SAY).json()
+    assert d["earlier"] and d["saved_on"] == t["when"]
+    assert app.post("/api/plan", json={"demo": "penguins", "sentence": "Something nobody has asked."}).status_code == 502
+
+
+def test_every_saved_run_in_the_repo_still_plays(app, monkeypatch):
+    """The engine may change after a tape was made. Its words must still fit."""
+    for (demo, sentence), t in app.index._tapes.items():
+        app.index._small.clear()
+        d = app.post("/api/plan", json={"demo": demo, "sentence": sentence, "saved": True}).json()
+        fails = [f for f in d["findings"] if f["verdict"] in app.index.engine.FAILS and f["name"] != "cause"]
+        assert len(fails) == len(t["strikes"]), sentence
+        m = app.post("/api/followup", json={"demo": demo, "ticket": d["ticket"]}).json()
+        assert len([f for f in m["findings"] if f["verdict"] in app.index.engine.FAILS]) == len(t["follow_strikes"]), sentence
+        if t["story_of"]:
+            assert app.post("/api/weigh", json={"demo": demo, "ticket": d["ticket"]}).json()["note"] == t["story_of"]
+    assert app.calls == []
+
+
+def test_the_benchmark_labels_are_true_and_the_score_sheet_adds_up():
+    sys.path.insert(0, str(ROOT / "bench"))
+    import cases
+    import run
+    got = list(cases.cases(1))
+    assert len(got) == 12 and sum(c["trap"] for c in got) == 6 and len({c["id"] for c in got}) == 12
+    for a, b in zip(got[::2], got[1::2]):
+        assert a["sentence"] == b["sentence"] and list(a["df"]) == list(b["df"])
+    rows = [{"kind": c["kind"], "trap": c["trap"], "alone": {"holds": True}, "app": {"holds": not c["trap"]}} for c in got]
+    sheet = run.table(rows)
+    assert "| **This app** | 6 of 6 | 0 of 6 | 12 of 12 |" in sheet and "| 0 of 6 | 0 of 6 | 6 of 12 |" in sheet

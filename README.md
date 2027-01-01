@@ -21,6 +21,24 @@ Real conclusions go wrong like this all the time, and the usual test cannot see 
 
 Gemini never returns a verdict. Code never guesses.
 
+```mermaid
+flowchart TD
+    V[A sentence, typed or spoken] --> P
+    D[(CSV, Google Sheet or Google Data Commons)] --> S[Code sums up the table. Rows are never sent]
+    S --> P[Gemini 3.5 Flash-Lite reads the sentence and invents checks]
+    P --> E{Code: does the check pass its exam on a planted effect?}
+    E -- no --> X[Set aside]
+    E -- yes --> R[Code runs it and decides]
+    D --> R
+    R --> F[Gemini sees the results and asks up to two more] --> E
+    R --> K[Gemini Decision 2: which words still stand?]
+    K --> W[Gemini writes the truer sentence]
+    W --> C{Code: any number nobody computed? Decision 2: any fact lost?}
+    C -- yes --> W
+    C -- no --> O[Words struck in red, truer sentence in blue]
+    O --> L[Gemini Live 1 and Flash TTS tell you about it]
+```
+
 ## How a run works
 
 1. **Read and invent.** Gemini gets the sentence and a summary of the table: column names, ranges, averages and how columns nest. Never a row. It maps the sentence to columns and proposes three to five checks.
@@ -67,16 +85,34 @@ The faults are the three kinds these checks were built to find, so 100% is a san
 
 Reproduce it with `python trial/exam_trial.py`. This measures the half that decides, with a fixed set of checks and no Gemini.
 
-`python trial/gemini_trial.py` runs the whole app, and the same Gemini model asked directly, on made-up datasets with known answers, and writes `trial/RESULTS.md`.
+## Does it beat asking Gemini directly?
+
+`python bench/run.py` finds out. It makes 24 misleading conclusions and 24 sound twins with the same columns and the same sentence. All 48 look convincing by the usual test. Then it asks three referees: the usual significance test, Gemini given the whole table and told what kinds of trouble to look for, and this app. Every answer, with its reason, is kept in `bench/results.json`.
+
+<!-- bench -->
+Not run yet.
+<!-- /bench -->
+
+What this does and does not show: the data is made up so that the right answer is known, and the six kinds of trouble are ones this app was built to find. It says how the two approaches compare on those, not how often real conclusions are wrong. Labels are settled by a textbook test that knows the catch, not by this app's own engine.
 
 ## Google tools used
 
 - **Gemini through the Interactions API**, with structured output and a low thinking level, for steps 1, 4 and 6 and for saying who the load-bearing rows are. The app tries a list of models in order, starting with Gemini 3.5 Flash-Lite because it answers fastest, and remembers which one replied
 - **Gemini Decision 2** through the Decisions API, for step 5
-- **Gemini Live 1** so you can talk to whoever is on the line. Say a conclusion and the voice starts the test, takes your guess, and tells you what code found. The browser talks to Google directly with a token that works once and lasts six minutes. The instructions, voice and tools are locked inside it, and the API key stays on the server. The voice only hears results code has already worked out. If the line is busy, the page takes dictation or typing instead
+- **Gemini Live 1** so you can talk to whoever is on the line. Say a conclusion and the voice starts the test, takes your guess, and tells you what code found. The browser talks to Google directly with a token that works once, for a call of up to three minutes. The instructions, voice and tools are locked inside it, and the API key stays on the server. The voice only hears results code has already worked out. If the line is busy, the page takes dictation or typing instead
 - **Gemini 3.8 Flash TTS** for each animal's own voice, if you ask it to read the verdict. If it is busy, the browser's own voice is used
 - **Google Data Commons** (REST v2: resolve, observation, node) for public statistics when the visitor has no data
 - **Google Sheets**: paste a link to any shared Sheet as your data
+
+## When Google is busy
+
+A public demo on one key will meet a limit sooner or later, so nothing on the page depends on a single call.
+
+- **Built-in examples** have a saved run in `data/recorded.json`. It holds only what Gemini wrote. Code runs every check again each time. It is used when Gemini does not answer, and in "Watch three examples". The page always says whether a run is live or saved, and [anyone can read one](https://shouldnt-matter.vercel.app/api/tape?demo=penguins). The sentence about who the load-bearing rows are is read from the tape whenever the counts are the same.
+- **The live voice** tries a second model, then offers dictation or typing. Calls end after three minutes, or when the tab has been out of sight for twenty seconds.
+- **Reading aloud** falls back to the browser's own voice.
+- **Follow-ups and wording** are extras: if they fail, code's own plain sentence is used.
+- Each visitor is held to a few runs a minute and a few voice calls a day.
 
 ## Run it
 
@@ -97,7 +133,7 @@ It tests one sentence about one table at a time. Claims about several things at 
 
 ## Related work and disclosures
 
-Using an AI agent to try to falsify a hypothesis is not new: see [POPPER](https://arxiv.org/abs/2502.09858) (Huang et al., 2025). Nor is finding the few rows a result depends on: see [zaminfluence](https://github.com/rgiordan/zaminfluence), an R package for statisticians. Guessing before seeing the data has been shown to help people understand it ([Kim, Reinecke and Hullman, 2017](https://idl.cs.washington.edu/files/2017-ExplainingTheGap-CHI.pdf)). We searched papers, GitHub and past hackathon entries and did not find these brought together: a plain sentence as the input, a guess before the reveal, an exam each invented check must pass before it may accuse the data, and a verdict that lands on the words of the sentence.
+Using an AI agent to try to falsify a hypothesis is not new: see [POPPER](https://arxiv.org/abs/2502.09858) (Huang et al., 2025). Nor is finding the few rows a result depends on: see [zaminfluence](https://github.com/rgiordan/zaminfluence), an R package for statisticians. Nor is trying many reasonable analyses of the same data: see [Boba](https://pypi.org/project/boba/), for people who write code. We do not invent new statistics. We put well-known checks within reach of someone who only has a sentence and a table. Guessing before seeing the data has been shown to help people understand it ([Kim, Reinecke and Hullman, 2017](https://idl.cs.washington.edu/files/2017-ExplainingTheGap-CHI.pdf)). We searched papers, GitHub and past hackathon entries and did not find these brought together: a plain sentence as the input, a guess before the reveal, an exam each invented check must pass before it may accuse the data, and a verdict that lands on the words of the sentence.
 
 - The idea grew out of the author's earlier preprint on machine-learned transition states, where mirror-image errors passed the standard metrics. The code here is new and was written during the hackathon. No file was carried over.
 - Claude was used as an AI coding assistant. At runtime the app calls only Google's Gemini API.

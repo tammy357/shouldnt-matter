@@ -49,7 +49,7 @@ REST = 90                         # seconds before a failed model is tried again
 VOICE_MODELS = os.environ.get("GEMINI_VOICE_MODELS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",")
 # The live line, tried in order. The free tier allows about twenty calls a day.
 LIVE_MODELS = [m.strip() for m in os.environ.get("GEMINI_LIVE_MODELS", "gemini-live-1,gemini-3.8-live").split(",") if m.strip()]
-LIVE_MINUTES = 5
+LIVE_MINUTES = 3
 DECISION = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-2")
 FEW = 12
 
@@ -81,11 +81,14 @@ def _order() -> list[str]:
     return alive or out[-1:]
 
 
-def _ask(system: str, prompt: str, schema: dict[str, Any], think: str) -> tuple[dict[str, Any], str]:
-    """One structured answer, from the best model that will actually reply."""
-    client, last = _client(), None
+def _ask(system: str, prompt: str, schema: dict[str, Any], think: str, patience: float = 45) -> tuple[dict[str, Any], str]:
+    """One structured answer, from the best model that will actually reply.
+    No new try starts once patience, in seconds, has run out."""
+    client, last, began = _client(), None, time.time()
     for model in _order():
         for attempt in range(2):
+            if last and time.time() - began > patience:
+                raise GeminiError(str(last)[:300])
             try:
                 it = client.interactions.create(
                     model=model, input=prompt, system_instruction=system, store=False,
@@ -315,8 +318,8 @@ and direct. The person may have spent a year on this.
 """
 
 
-def plan(df: pd.DataFrame, sentence: str) -> tuple[dict[str, Any], str]:
-    return _ask(PLAN_SYSTEM, f"THE DATA\n{summarise(df)}\n\nTHE SENTENCE\n{sentence}", PLAN, "low")
+def plan(df: pd.DataFrame, sentence: str, **how: Any) -> tuple[dict[str, Any], str]:
+    return _ask(PLAN_SYSTEM, f"THE DATA\n{summarise(df)}\n\nTHE SENTENCE\n{sentence}", PLAN, "low", **how)
 
 
 def _results(findings: list[dict[str, Any]]) -> str:

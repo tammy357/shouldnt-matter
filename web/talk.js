@@ -104,7 +104,7 @@ async function pickUp() {
     if (gone()) return;
     $("ear").classList.toggle("on", heard); $("talkForm").hidden = false;
     talkSays(heard ? `${talk.name} is listening. Say a conclusion, or ask what happened.` : `No microphone here, so type to ${talk.name}. You will hear the answers.`);
-    talk.timer = setTimeout(() => hangUp("Five minutes are up. Call again any time."), line.minutes * 60000);
+    talk.timer = setTimeout(() => hangUp("Time is up on this call. Call again any time."), line.minutes * 60000);
     tell(scene() + " Greet them in one short sentence, and ask what they have concluded lately or whether to test this one."); return;
   }
   talk.ws = null; hangUp(`${why || "Google's live line did not answer."} You can still say or type a conclusion here, and the page will test it.`); byHand();
@@ -119,3 +119,6 @@ function byHand() {
 $("talkBtn").onclick = () => { if (talk.ws || (talk.ctx && !box.hidden)) { talk.call++; hangUp(); } else pickUp(); };
 $("talkForm").onsubmit = e => { e.preventDefault(); const t = $("talkText").value.trim().slice(0, 500); if (!t) return; $("talkText").value = ""; hushNow(); caps.you.textContent = "You: " + t; talk.turn = 0; send({ realtimeInput: { text: t.replace(/^\[page\]/i, "") } }); };
 addEventListener("pagehide", () => { if (talk.ws) hangUp(); });
+// Nobody is listening in a tab that is out of sight, and calls are rationed.
+let away = 0;
+document.addEventListener("visibilitychange", () => { clearTimeout(away); if (document.hidden) away = setTimeout(() => { if (talk.ws) hangUp("Hung up, because you were away from this tab. Call again any time."); }, 20000); });
