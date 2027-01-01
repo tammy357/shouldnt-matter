@@ -674,7 +674,7 @@ def test_a_saved_run_plays_whole_without_asking_gemini(app, monkeypatch):
     m = app.post("/api/followup", json={"demo": "penguins", "ticket": d["ticket"]}).json()
     assert m["findings"][0]["verdict"] == "broke"
     v = app.post("/api/verdict", json={"ticket": m["ticket"]}).json()
-    assert v["sentence"] == TRUER["sentence"] and v["failed"] and v["voice"]
+    assert v["sentence"] == TRUER["sentence"] and v["failed"] and v["voice"] and v["model"]      # blue: Gemini wrote it
     assert app.get("/api/tape?demo=penguins").json() == t and app.calls == []
 
 

@@ -580,7 +580,7 @@ def last_word(req: NextRequest, request: Request):
     failed = any(f["verdict"] in engine.FAILS for f in t["findings"])
     tape = _tapes.get(tuple(t.get("tape") or ()))
     try:
-        v = dict(tape["verdict"], model=None) if tape else gemini.verdict(t["sentence"], t["findings"], t["rows"], _facts(t, failed))
+        v = dict(tape["verdict"], model=tape["model"]) if tape else gemini.verdict(t["sentence"], t["findings"], t["rows"], _facts(t, failed))
     except Exception as exc:                          # noqa: BLE001 - code's own words will do
         print(f"plain verdict used: {exc}", file=sys.stderr)
         v = _own_words(t) if failed else {"sentence": t["sentence"], "why": "Nothing that was tried could break it.",
