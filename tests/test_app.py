@@ -596,3 +596,48 @@ def test_the_data_key_travels_in_a_header_and_never_in_an_error(monkeypatch):
         world._call("node", {})
     srv.shutdown()
     assert seen == [("/node", "sesame")] and "sesame" not in str(e.value)
+
+
+def test_every_question_has_an_animal_and_every_animal_is_drawn():
+    import re
+    from referee import cast
+    js = (ROOT / "web" / "cast.js").read_text()
+    drawn = dict(re.findall(r'^  (\w+): \{ name: "(\w+)"', js, re.M))
+    assert drawn == {k: v["name"] for k, v in cast.CAST.items()}
+    assert all(d["who"] in cast.CAST for d in DEMOS.values())
+    assert cast.pick("dragon") == cast.pick(None) == "heron"
+
+
+def test_the_plan_names_the_animal_and_a_stranger_is_ignored(app):
+    assert app.post("/api/plan", json=SAY).json()["who"] == "penguin"
+    assert app.post("/api/plan", json=SAY | {"who": "dragon"}).json()["who"] == "penguin"
+
+
+def test_the_live_line_is_rationed_and_never_shows_the_key(app, monkeypatch):
+    index, asked = app.index, []
+    def line(who, model):
+        asked.append((who, model))
+        return {"token": "short-lived", "model": model, "version": "v1beta"}
+    monkeypatch.setattr(index.gemini, "live_line", line)
+    monkeypatch.setattr(index, "VOICE_PER_PERSON", 2)
+    monkeypatch.setitem(index._calls, "date", "")
+    first = app.post("/api/voice", json={"who": "owl"}).json()
+    assert first["token"] == "short-lived" and "test" not in json.dumps(first).split()
+    assert app.post("/api/voice", json={"who": "dragon", "attempt": 1}).status_code == 200      # a second try is the same call
+    assert app.post("/api/voice", json={"who": "owl"}).status_code == 200
+    assert app.post("/api/voice", json={"who": "owl"}).status_code == 429
+    assert asked[0][0] == "owl" and asked[1] == ("heron", index.gemini.LIVE_MODELS[1])
+
+
+def test_the_token_locks_the_instructions_the_voice_and_the_tools(monkeypatch):
+    from referee import cast, gemini
+    kept = {}
+    class Tokens:
+        def create(self, config):
+            kept.update(config)
+            return type("T", (), {"name": "auth_tokens/x"})()
+    monkeypatch.setattr(gemini, "_client", lambda **_: type("C", (), {"auth_tokens": Tokens()})())
+    assert gemini.live_line("mouse", "gemini-live-1")["token"] == "auth_tokens/x"
+    held = kept["live_connect_constraints"]["config"]
+    assert kept["uses"] == 1 and held["tools"] == cast.TOOLS and "You are Moss" in held["system_instruction"]
+    assert "You decide nothing" in held["system_instruction"]

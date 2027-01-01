@@ -4,6 +4,10 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const FAIL = new Set(["broke", "cannot_tell", "wording"]), ASIDE = new Set(["blunt", "idle", "refused"]);
 const plot = new Plot($("plot")), wade = new Wade($("stage"));
 plot.onDraw = p => wade.perch(p);
+let tell = () => {};                       // talk.js listens here when somebody is on the line
+function nameThem() { if ($("talk").hidden || $("talkBtn").getAttribute("aria-expanded") !== "true") $("talkLabel").textContent = `Talk to ${wade.name}`; }
+function become(who, text) { const done = wade.become(who, text); wade.ready = done; setTimeout(nameThem, CALM ? 0 : 340); return done; }
+function mini(who, text) { const s = el("span", "mini"); s.innerHTML = portrait(who, suits(who, text)); return s; }
 const many = n => n.toLocaleString("en-GB");
 let demos = [], demo = null, thing = "rows", src = null, sentence = "", runNo = 0, parts = [], struck = new Set(), base = null, rush = false;
 
@@ -79,21 +83,22 @@ async function replay(f, b) { if (busy) return; if (f.frame && await act(f, b)) 
 // ---- the guess: how few rows is this resting on?
 let guess = null, guessed = null;
 // Beside the chart when there is room, above it on a phone, so the fall is never off screen.
-function seat() { const wide = innerWidth > 1020, box = $("guess"); wide ? $("notes").before(box) : $("figure").before(box); }
+function seat() { const wide = innerWidth > 1020, box = $("guess"); wide ? $("notes").before(box) : $("figure").before(box); wide ? $("status").before($("talk")) : document.querySelector(".go").after($("talk")); }
 seat(); addEventListener("resize", seat);
 function showChart() { const r = $("figure").getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $("figure").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: innerWidth > 1020 ? "nearest" : "center" }); }
 function askGuess(n) {          // resolves when they lock one in, or choose not to
   const top = Math.max(2, Math.floor(n / 2)), box = $("guess"), at = v => Math.max(1, Math.round(top ** (v / 100)));
   box.textContent = ""; box.hidden = false; guess = null;
-  box.append(el("h2", "", `Wade is standing on ${many(n)} ${thing}. How few would you have to take away to make him fall off?`));
+  box.append(el("h2", "", `${wade.name} is standing on ${many(n)} ${thing}. How few would you have to take away before ${wade.name} falls off?`));
   const row = el("div", "pickrow"), s = el("input"), o = el("output", "", many(at(62))), go = el("div", "row");
   s.type = "range"; s.min = 0; s.max = 100; s.step = .5; s.value = 62; s.setAttribute("aria-label", `How many ${thing} to take away`);
-  const tell = () => { o.textContent = many(at(+s.value)); s.setAttribute("aria-valuetext", o.textContent); }; s.oninput = tell; tell();
+  const read = () => { o.textContent = many(at(+s.value)); s.setAttribute("aria-valuetext", o.textContent); }; s.oninput = read; read();
   row.append(o, s);
   const yes = el("button", "primary", "Lock in my guess"), no = el("button", "plain", "No guess, just show me"); yes.type = no.type = "button"; go.append(yes, no);
-  box.append(row, el("p", "hint", "He falls when the pattern in the sentence is gone: the line lies flat, or the two averages are level."), go);
-  guessed = new Promise(r => { const end = v => { guess = v; s.disabled = true; go.remove(); r(); }; yes.onclick = () => { end(at(+s.value)); wade.mood("idle", `${many(guess)}? We'll see.`); }; no.onclick = () => end(null); box.release = () => end(guess); });
+  box.append(row, el("p", "hint", `${wade.name} falls when the pattern in the sentence is gone: the line lies flat, or the two averages are level.`), go);
+  guessed = new Promise(r => { const end = v => { guess = v; s.disabled = true; go.remove(); box.lock = null; r(); }; yes.onclick = () => { end(at(+s.value)); wade.mood("idle", `${many(guess)}? We'll see.`); }; no.onclick = () => end(null); box.release = () => end(guess); box.lock = v => { if (v != null) { v = Math.max(1, Math.min(top, v)); s.value = Math.log(v) / Math.log(top) * 100; o.textContent = many(v); } end(v); }; });
   if (innerWidth <= 1020) box.scrollIntoView({ behavior: "smooth", block: "start" });
+  tell(`The guessing game is on screen. The pattern rests on ${n} ${thing}. Ask how few they would have to take away before it is gone. Largest guess allowed: ${top}.`);
   return guessed;
 }
 async function weighAct(d, id) {
@@ -102,8 +107,8 @@ async function weighAct(d, id) {
   const told = d.tell ? post("/api/story", { ticket: d.tell }).catch(() => ({})) : Promise.resolve({});
   showChart(); await plot.reset(200); key();
   if (d.k == null) {
-    box.append(el("h2", "", "Wade is not going anywhere.")); wade.strain(0); wade.mood("proud", "Not budging.");
-    box.append(el("p", "", d.note)); if (guess != null) box.append(el("p", "hint", `You said ${many(guess)}.`));
+    box.append(el("h2", "", `${wade.name} is not going anywhere.`)); wade.strain(0); wade.mood("proud", "Not budging.");
+    box.append(el("p", "", d.note)); if (guess != null) box.append(el("p", "hint", `You said ${many(guess)}.`)); tell(`You did not fall. ${d.note}`);
     await sleep(2600); return;
   }
   box.append(c); caption("Each dot that leaves is one that was helping the pattern most."); wade.mood("weigh", "Steady...", 1400);
@@ -115,6 +120,7 @@ async function weighAct(d, id) {
   if (id !== runNo) return;
   big.textContent = many(d.k); const pct = d.share * 100;
   cap.textContent = `of ${many(d.rows)} ${thing}${d.exact ? "" : ", at most"}. That is ${pct < 10 ? pct.toFixed(1) : Math.round(pct)}% of them.`;
+  tell(`You fell off. It took taking away ${d.exact ? "" : "at most "}${d.k} of ${d.rows} ${thing}.${guess != null ? ` They guessed ${guess}.` : ""} Say one short thing about it. The checks are still running.`);
   if (!rush) { const f = wade.fall(plot.floor()); await sleep(1500); await f; }
   if (guess != null) {
     const top = Math.max(2, Math.floor(d.rows / 2)), x = v => Math.max(3, Math.min(97, Math.log(v) / Math.log(top) * 100)), t = el("div", "track");
@@ -151,14 +157,15 @@ async function run() {
   status("Gemini is reading the sentence and deciding what to test.");
   if (innerWidth <= 1020 && !ready) $("status").scrollIntoView({ behavior: "smooth", block: "center" });
   try {
-    const d = await post("/api/plan", { ...src, sentence }); clearInterval(clock); if (id !== runNo) return;
-    base = d.base; setSentence(sentence, d.parts); $("figure").hidden = false; plot.load(d.plot); calmCaption();
+    const d = await post("/api/plan", { ...src, sentence, who: (demo && demo.who) || "" }); clearInterval(clock); if (id !== runNo) return;
+    become((demo && demo.who) || d.who, sentence); base = d.base; setSentence(sentence, d.parts); $("figure").hidden = false; plot.load(d.plot); calmCaption();
     if (!d.stands) {
       $("guess").hidden = true; wade.mood("broke", "I can't even stand on that.", 5000);
       status(""); const a = $("answer"); a.textContent = ""; a.hidden = false;
       a.append(el("p", "truer stands", "This data does not show that, even before any check."));
       if (d.plot.kind === "same") a.append(el("p", "why", base.differs ? "There is a clear difference between them." : "No difference shows up, but there is too little data to rule out one that matters. Not finding a difference is not the same as finding there isn't one."));
       else a.append(el("p", "why", base.p < 0.05 ? "The pattern in the data points the other way." : `Luck alone would produce a pattern like this ${luck(base.p)} of the time.`));
+      tell(`Result for "${sentence}": ${a.textContent}`);
       return;
     }
     $("skip").hidden = false;
@@ -201,19 +208,19 @@ async function run() {
     const v = await last; if (id !== runNo) return;
     const all = [...d.findings, ...m.findings], ran = all.filter(f => f.verdict !== "refused").length, bad = all.filter(f => FAIL.has(f.verdict)).length;
     status(`${ran} ${ran === 1 ? "check" : "checks"} run. ${bad ? bad + (bad === 1 ? " broke" : " broke") + " the conclusion." : "None broke the conclusion."} Press any note to see it again.`);
-    answer(v, bad); if ($("claim").getBoundingClientRect().top < 0) $("claim").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" });
+    answer(v, bad); tell(`Result for "${sentence}": ${ran} checks run, ${bad} broke it. ${bad ? (v ? `The truer sentence now on screen: ${v.sentence} ${v.why || ""}` : "This data does not settle it.") : "It stands. Nothing we tried could break it."} Tell them in your own words, in two short sentences, and offer to test another.`); if ($("claim").getBoundingClientRect().top < 0) $("claim").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" });
     wade.mood(bad ? "idle" : "proud", bad ? "There. That's truer." : "It stands. So do I.", 5000);
     if (decisive && (rush || bad > 1)) setTimeout(() => { if (id === runNo && !busy) replay(...decisive); }, 900);
-  } catch (e) { if (id === runNo) { $("guess").hidden = true; status(e.message, true); wade.mood("idle", "Try me again.", 4000); } }
+  } catch (e) { if (id === runNo) { $("guess").hidden = true; status(e.message, true); tell(`The test did not finish: ${e.message}`); wade.mood("idle", "Try me again.", 4000); } }
   finally { clearInterval(clock); if (id === runNo) { lock(false); $("run").textContent = "Run it again"; } }
 }
 let playing = null;
 function hear(v) {
-  const b = el("button", "plain", "Hear Wade read it"); b.type = "button";
-  const stop = () => { if (playing) playing(); playing = null; b.textContent = "Hear Wade read it"; if (wade.e.dataset.mood === "talk") wade.mood("idle"); };
+  const b = el("button", "plain", `Hear ${wade.name} read it`); b.type = "button";
+  const stop = () => { if (playing) playing(); playing = null; b.textContent = `Hear ${wade.name} read it`; if (wade.e.dataset.mood === "talk") wade.mood("idle"); };
   b.onclick = async () => {
     if (playing) return stop();
-    b.textContent = "Clearing his throat..."; b.disabled = true; let sound = null;
+    b.textContent = "One moment..."; b.disabled = true; let sound = null;
     try {
       const r = await fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: v.voice }) });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
@@ -243,13 +250,17 @@ function choose(d) {
   history.replaceState(null, "", d === demos[0] ? location.pathname : "#" + d.key); src = { demo: d.key }; base = d.base; $("about").textContent = d.about + ".";
   $("run").textContent = "Try to break it"; $("answer").hidden = true; $("notes").textContent = ""; $("figure").hidden = false;
   status("Press “Try to break it”. Gemini will look for a reason this sentence might be wrong, and code will test it on the data.");
-  setSentence(d.sentence); wade.climb(); plot.load(d.plot); calmCaption(); wade.strain(0); wade.mood("idle", "Go on. Try to tip me off.", 5000);
+  setSentence(d.sentence); wade.climb(); become(d.who, d.sentence); plot.load(d.plot); calmCaption(); wade.strain(0); wade.mood("idle", wade.ready ? undefined : ""); wade.ready.then(() => { if (demo === d && !busy) wade.say(wade.cast.hello, 5000); });
   askAbout(d); showSources(null);
   const ul = $("list"); ul.textContent = "";
-  demos.filter(x => x.key !== d.key).forEach(x => { const li = el("li"), b = el("button", "plain", x.sentence); b.type = "button"; b.onclick = () => { choose(x); scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); }; li.append(b, el("span", "", " " + x.about + ".")); ul.append(li); });
+  demos.filter(x => x.key !== d.key).forEach(x => { const li = el("li"), b = el("button", "plain", x.sentence); b.type = "button"; b.onclick = () => { choose(x); scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); }; const t = el("div"); t.append(b, el("span", "", " " + x.about + ".")); li.append(mini(x.who, x.sentence), t); ul.append(li); });
 }
 // ---- no data of their own: public numbers, one row per place
-const CLAIMS = ["People live longer in countries that emit more carbon dioxide per person.", "Countries where more people use the internet have fewer children.", "US states with more college graduates have more expensive homes.", "People in Europe live longer than people on other continents."];
+const CLAIMS = {
+  "People live longer in countries that emit more carbon dioxide per person.": "tortoise",
+  "Countries where more people use the internet have fewer children.": "octopus",
+  "US states with more college graduates have more expensive homes.": "snail",
+  "People in Europe live longer than people on other continents.": "tortoise" };
 function showSources(list, what, gap) {
   const box = $("sources"); box.textContent = ""; box.hidden = !list; if (!list) return;
   const ul = el("ul");
@@ -266,16 +277,16 @@ $("world").onsubmit = async e => {
   if (s.length < 8) { $("worldText").focus(); return status("Write a whole sentence about countries or US states.", true); }
   const id = ++runNo; lock(true); $("skip").hidden = true; $("notes").textContent = ""; $("answer").hidden = $("guess").hidden = true; showSources(null); key(); caption("");
   $("about").textContent = "Your claim, public data."; setSentence(s); $("figure").hidden = false; scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" });
-  plot.blank(); wade.climb(); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
+  plot.blank(); wade.climb(); if (CLAIMS[s]) become(CLAIMS[s], s); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
   const t0 = Date.now(), tick = () => status(`Gemini is looking for public numbers that could test this. ${Math.round((Date.now() - t0) / 1000)} seconds.`), clock = setInterval(tick, 500); tick();
   let d = null;
-  try { d = await (CLAIMS.includes(s) ? ask("/api/found?claim=" + encodeURIComponent(s)) : post("/api/find", { sentence: s })); } catch (x) { if (id === runNo) { status(x.message, true); wade.mood("idle", "I couldn't find that one.", 5000); } }
+  try { d = await (CLAIMS[s] ? ask("/api/found?claim=" + encodeURIComponent(s)) : post("/api/find", { sentence: s })); } catch (x) { if (id === runNo) { status(x.message, true); tell(`The public data search failed: ${x.message}`); wade.mood("idle", "I couldn't find that one.", 5000); } }
   clearInterval(clock); if (id !== runNo) return; lock(false);
   if (!d) return;
-  src = { csv: d.csv }; demo = { thing: d.thing }; thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing, d.gap);
+  src = { csv: d.csv }; demo = { thing: d.thing, who: CLAIMS[s] || d.who }; become(demo.who, s); thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing, d.gap);
   $("about").textContent = `${many(d.rows)} ${d.thing}, from Google Data Commons.`; run();
 };
-CLAIMS.forEach(s => { const b = el("button", "plain", s); b.type = "button"; b.onclick = () => { $("worldText").value = s; $("world").requestSubmit(); }; $("worldIdeas").append(b); });
+Object.keys(CLAIMS).forEach(s => { const b = el("button", "plain", s), d = el("div", "idea"); d.append(mini(CLAIMS[s], s), b); b.type = "button"; b.onclick = () => { $("worldText").value = s; $("world").requestSubmit(); }; $("worldIdeas").append(d); });
 
 function askAbout(d) {        // any sentence, same data
   $("ask").hidden = !d; if (!d) return;
@@ -301,6 +312,12 @@ $("own").onsubmit = e => {
   $("about").textContent = "Your sentence, your data."; $("figure").hidden = true; demo = null; thing = "rows"; askAbout(null); showSources(null); base = null; setSentence(s);
   scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); run();
 };
+// ---- meet them all
+Object.keys(CAST).forEach(who => {
+  const c = CAST[who], li = el("li"), b = el("button"); b.type = "button"; b.setAttribute("aria-pressed", "false"); b.innerHTML = portrait(who); b.append(c.name);
+  b.onclick = () => { $("cast").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); $("castSays").textContent = `${c.name} the ${c.animal} takes questions about ${c.on}. “${c.hello}”`; };
+  li.append(b); $("cast").append(li);
+});
 if (document.fonts) document.fonts.load("15px Atkinson").then(() => plot.draw());     // the chart can be drawn before its lettering arrives
 fetch("/api/demos").then(r => r.json()).then(d => { demos = d.demos; $("world").hidden = !d.public_data; choose(demos.find(x => "#" + x.key === location.hash) || demos[0]); $("run").disabled = false; })
   .catch(() => status("The examples did not load. Refresh the page to try again.", true));

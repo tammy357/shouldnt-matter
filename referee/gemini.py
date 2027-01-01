@@ -19,6 +19,7 @@ fast pass; Gemini 3.8 Flash TTS for the voice.
 from __future__ import annotations
 
 import base64
+import datetime
 import json
 import os
 import random
@@ -29,6 +30,7 @@ from typing import Any
 
 import pandas as pd
 
+from . import cast
 from .recipes import STEPS, labels
 
 # Tried in order. The first one has to be a model that answers quickly: a
@@ -45,7 +47,9 @@ TIMEOUT_MS = int(os.environ.get("GEMINI_TIMEOUT_MS", "7000"))
 _dead: dict[str, float] = {}      # model -> when it last failed
 REST = 90                         # seconds before a failed model is tried again
 VOICE_MODELS = os.environ.get("GEMINI_VOICE_MODELS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",")
-VOICE = os.environ.get("GEMINI_VOICE", "Achird")
+# The live line, tried in order. The free tier allows about twenty calls a day.
+LIVE_MODELS = [m.strip() for m in os.environ.get("GEMINI_LIVE_MODELS", "gemini-live-1,gemini-3.8-live").split(",") if m.strip()]
+LIVE_MINUTES = 5
 DECISION = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-2")
 FEW = 12
 
@@ -175,7 +179,8 @@ def _checks_schema(lo: int, hi: int) -> dict[str, Any]:
             "steps": {"type": "array", "minItems": 1, "maxItems": 3, "items": _step_schema()}}}}
 
 
-PLAN = {"type": "object", "required": ["problem", "kind", "outcome", "predictor", "parts", "checks"], "properties": {
+PLAN = {"type": "object", "required": ["problem", "mascot", "kind", "outcome", "predictor", "parts", "checks"], "properties": {
+    "mascot": cast.CHOICE,
     "problem": {"type": "string", "description": "empty if the sentence can be tested with these columns, otherwise say what is missing"},
     "kind": {"type": "string", "enum": ["difference", "association", "same", "top"],
              "description": "difference: one group is higher than another, including percentages and yes/no outcomes. "
@@ -345,19 +350,44 @@ def who(sentence: str, said: str, facts: list[dict[str, Any]], averages: list[st
     return d["sentence"].strip()
 
 
-def speak(text: str) -> tuple[bytes, str]:
-    """The heron's voice: sound bytes and their type."""
+def speak(text: str, who: str = "heron") -> tuple[bytes, str]:
+    """One referee's voice: sound bytes and their type."""
     client, last = _client(timeout=20_000, api_version="v1beta"), None      # v1 answers 404 for voices
     for model in VOICE_MODELS:
         try:
             it = client.interactions.create(
                 model=model, store=False, response_format={"type": "audio"},
                 input=[{"type": "user_input", "content": [{"type": "text", "text": text, "annotations": [
-                    {"type": "speech_metadata", "style": "a wise, kind, slightly amused old bird giving a friend honest news"}]}]}],
-                generation_config={"speech_config": [{"voice": VOICE}]})
+                    {"type": "speech_metadata", "style": cast.CAST[who]["style"]}]}]}],
+                generation_config={"speech_config": [{"voice": cast.CAST[who]["voice"]}]})
             return base64.b64decode(it.output_audio.data), it.output_audio.mime_type or "audio/wav"
         except Exception as exc:                      # noqa: BLE001 - try the next voice
             print(f"voice {model}: {type(exc).__name__}: {str(exc)[:300]}", file=sys.stderr)
+            last = exc
+    raise GeminiError(reason(last))
+
+
+def live_line(who: str, model: str) -> dict[str, str]:
+    """A token that opens one conversation, as one referee, for a few minutes.
+
+    The browser talks to Google directly, so sound never passes through this
+    server, and the real key never reaches the browser. The instructions, the
+    voice and the tools are locked inside the token."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    last: Exception | None = None
+    for version in ("v1beta", "v1alpha"):
+        try:
+            client = _client(api_version=version)     # keep hold of it: it closes when let go
+            token = client.auth_tokens.create(config={
+                "uses": 1, "new_session_expire_time": now + datetime.timedelta(minutes=1),
+                "expire_time": now + datetime.timedelta(minutes=LIVE_MINUTES + 1),
+                "live_connect_constraints": {"model": model, "config": {
+                    "response_modalities": ["AUDIO"], "system_instruction": cast.brief(who), "tools": cast.TOOLS,
+                    "speech_config": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": cast.CAST[who]["voice"]}}},
+                    "input_audio_transcription": {}, "output_audio_transcription": {}}}})
+            return {"token": token.name, "model": model, "version": version}
+        except Exception as exc:                      # noqa: BLE001 - try the other version
+            print(f"live {model} {version}: {type(exc).__name__}: {str(exc)[:300]}", file=sys.stderr)
             last = exc
     raise GeminiError(reason(last))
 

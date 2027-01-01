@@ -6,7 +6,9 @@ Live app: **https://shouldnt-matter.vercel.app** · Demo video: _add link_
 
 "Penguins with longer bills have shallower bills." It is true of 342 real penguins, and it passes the usual test easily. Press one button. Gemini notices that the three species have very different bills. Code compares each species only with itself. The dots slide together, the line flips, and *have shallower bills* is crossed out. In its place: within each species, longer bills are **deeper**.
 
-Before the checks run there is a game. Wade the heron stands on the trend line. How few of the 342 penguins would you have to take away to make him fall off? You guess, then the dots that matter most leave one by one until the line lies flat and he tumbles. It takes at most 62, and 55 of those are Adelie penguins. Sixty-two penguins taken away at random never did it in 1,000 tries.
+Before the checks run there is a game. Pip the penguin stands on the trend line. How few of the 342 penguins would you have to take away to make him fall off? You guess, then the dots that matter most leave one by one until the line lies flat and he tumbles. It takes at most 62, and 55 of those are Adelie penguins. Sixty-two penguins taken away at random never did it in 1,000 tries.
+
+Every question gets the animal that suits it: an owl for university admissions, a mouse for the lab, a snail for house prices. Gemini picks one of eleven for a sentence it has never seen. They decide nothing. Each wobble is a result code has already worked out.
 
 Real conclusions go wrong like this all the time, and the usual test cannot see it, because nobody asked what ought not to matter.
 
@@ -71,7 +73,8 @@ Reproduce it with `python trial/exam_trial.py`. This measures the half that deci
 
 - **Gemini through the Interactions API**, with structured output and a low thinking level, for steps 1, 4 and 6 and for saying who the load-bearing rows are. The app tries a list of models in order, starting with Gemini 3.5 Flash-Lite because it answers fastest, and remembers which one replied
 - **Gemini Decision 2** through the Decisions API, for step 5
-- **Gemini 3.8 Flash TTS** for Wade's voice, if you ask him to read the verdict. If it is busy, the browser's own voice is used
+- **Gemini Live 1** so you can talk to whoever is on the line. Say a conclusion and the voice starts the test, takes your guess, and tells you what code found. The browser talks to Google directly with a token that works once and lasts six minutes. The instructions, voice and tools are locked inside it, and the API key stays on the server. The voice only hears results code has already worked out. If the line is busy, the page takes dictation or typing instead
+- **Gemini 3.8 Flash TTS** for each animal's own voice, if you ask it to read the verdict. If it is busy, the browser's own voice is used
 - **Google Data Commons** (REST v2: resolve, observation, node) for public statistics when the visitor has no data
 - **Google Sheets**: paste a link to any shared Sheet as your data
 
@@ -86,7 +89,7 @@ export GEMINI_API_KEY=...            # stays on the server
 
 Open http://127.0.0.1:8000. Tests need no key: `pip install pytest httpx`, then `python -m pytest tests`.
 
-To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Set `DATA_COMMONS` to a free [Data Commons key](https://apikeys.datacommons.org) to switch on public data; without it that part of the page stays hidden. Optional: `GEMINI_MODELS` (comma separated, tried in order), `GEMINI_TIMEOUT_MS`, `GEMINI_DECISION_MODEL`, `GEMINI_VOICE_MODELS`, `GEMINI_VOICE`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
+To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Set `DATA_COMMONS` to a free [Data Commons key](https://apikeys.datacommons.org) to switch on public data; without it that part of the page stays hidden. Optional: `GEMINI_MODELS` (comma separated, tried in order), `GEMINI_TIMEOUT_MS`, `GEMINI_DECISION_MODEL`, `GEMINI_VOICE_MODELS`, `GEMINI_LIVE_MODELS`, `LIMIT_VOICE_PER_DAY`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
 
 ## What it does not do
 
@@ -98,7 +101,7 @@ Using an AI agent to try to falsify a hypothesis is not new: see [POPPER](https:
 
 - The idea grew out of the author's earlier preprint on machine-learned transition states, where mirror-image errors passed the standard metrics. The code here is new and was written during the hackathon. No file was carried over.
 - Claude was used as an AI coding assistant. At runtime the app calls only Google's Gemini API.
-- Libraries: FastAPI, uvicorn, pandas, NumPy, SciPy, pydantic, google-genai. Fonts: Besley and Atkinson Hyperlegible (SIL Open Font License). No starter template. Wade is an original character, drawn in code for this project.
+- Libraries: FastAPI, uvicorn, pandas, NumPy, SciPy, pydantic, google-genai. Fonts: Besley and Atkinson Hyperlegible (SIL Open Font License). No starter template. The eleven animals are original characters, drawn in code for this project.
 - `penguins.csv` is real data from Gorman, Williams and Fraser (2014), published as [palmerpenguins](https://allisonhorst.github.io/palmerpenguins/) under CC0. `berkeley.csv` is rebuilt, one row per application, from the counts published by Bickel, Hammel and O'Connell (Science, 1975) for the six largest departments. `nile.csv` is the yearly flow of the Nile at Aswan, 1871 to 1970, public domain (Cobb, Biometrika, 1978). Public statistics are fetched live through Google Data Commons and credited to their original source on the page. The three `demo_` files are made up, each with a known fault.
 
 MIT licence.

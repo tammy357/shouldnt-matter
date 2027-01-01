@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from . import gemini
+from . import cast, gemini
 
 PLACES = {"countries": ("Earth", "Country"), "us_states": ("country/USA", "State")}
 LOOK_AT = 8              # catalogue entries considered per measure
@@ -106,7 +106,8 @@ def _call(path: str, body: dict[str, Any]) -> dict[str, Any]:
 MEASURE = {"type": "object", "required": ["label", "search"], "properties": {
     "label": {"type": "string", "description": "two to four plain lower case words"},
     "search": {"type": "string", "description": "how a statistics office would name it, for example 'percent of population using the internet'"}}}
-WANTED = {"type": "object", "required": ["problem", "where", "measures", "also"], "properties": {
+WANTED = {"type": "object", "required": ["problem", "mascot", "where", "measures", "also"], "properties": {
+    "mascot": cast.CHOICE,
     "problem": {"type": "string", "description": "empty if statistics about places could test this sentence, otherwise one plain sentence saying why not"},
     "where": {"type": "string", "enum": list(PLACES)},
     "measures": {"type": "array", "minItems": 1, "maxItems": 2, "items": MEASURE},
@@ -347,5 +348,5 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
                         "from": h["from"], "to": h["to"], "id": sv, "main": m in main})
     if Counter(df["region"])["other"] == len(df):
         df = df.drop(columns="region")
-    return {"csv": df.to_csv(index=False), "sources": sources, "thing": "US states" if where == "us_states" else "countries", "rows": len(df),
+    return {"csv": df.to_csv(index=False), "sources": sources, "thing": "US states" if where == "us_states" else "countries", "rows": len(df), "who": cast.pick(want.get("mascot")),
             "gap": "" if rich else "Income could be behind both sides of this, but the numbers for it did not arrive, so that was not tested. Try again in a minute."}

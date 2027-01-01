@@ -117,13 +117,14 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 .guess p+p{margin-top:8px}
 .guess .story{color:var(--blue)}
 
-/* Wade */
+/* whoever stands on the line */
 .wade{position:absolute;left:0;top:0;width:0;height:0;z-index:2;--size:.8;--lean:0deg;--strain:0;pointer-events:none}
 .wade-stunt{position:absolute;transform-origin:0 0}
 .wade-poke{position:absolute;border:0;background:none;padding:0;left:0;top:0;width:150px;height:190px;transform-origin:72px 185px;transform:translate(-72px,-187px) scale(var(--size)) rotate(var(--lean));cursor:pointer;pointer-events:none}
 .wade-poke:focus-visible{outline-offset:-6px;border-radius:12px}
 .wade-bird{display:block;overflow:visible}
 .wade-bird path,.wade-bird circle{pointer-events:auto}
+.wade-bird .w-pencil path{pointer-events:none}
 .w-upper{transform-origin:76px 134px;animation:w-breathe 3.600s ease-in-out infinite}
 .w-head{transform-origin:54px 44px;transition:transform .45s}
 .w-toes{transform-origin:72px 184px;transform-box:view-box}
@@ -140,7 +141,7 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 @keyframes w-blink{0%,95%,100%{transform:scaleY(0)}97%,98%{transform:scaleY(1.900)}}
 @keyframes w-swing{50%{transform:rotate(7deg)}}
 @keyframes w-wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
-@keyframes w-flap{0%,100%{transform:rotate(0)}50%{transform:rotate(-46deg)}}
+@keyframes w-flap{0%,100%{transform:rotate(0)}50%{transform:rotate(calc(-46deg*var(--lift,1)))}}
 @keyframes w-nod{30%{transform:translateY(5px) rotate(-9deg)}60%{transform:none}80%{transform:translateY(3px) rotate(-5deg)}}
 @keyframes w-talk{50%{transform:rotate(-11deg)}}
 @keyframes w-write{25%{transform:rotate(-9deg) translate(-3px,3px)}50%{transform:rotate(-5deg) translate(3px,5px)}75%{transform:rotate(-10deg) translate(-2px,6px)}}
@@ -153,13 +154,13 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 .wade[data-mood=nod] .w-head{animation:w-nod .8s ease-in-out}
 .wade[data-mood=weigh] .w-upper{animation:w-wobble .62s ease-in-out infinite;--k:1}
 .wade[data-mood=weigh] .w-up{transform:rotate(calc(var(--strain)*-34deg))}
-.wade[data-mood=weigh] .w-wing{transform:rotate(calc(var(--strain)*-34deg))}
-.wade[data-mood=weigh] .w-crest{transform:rotate(calc(var(--strain)*-38deg))}
+.wade[data-mood=weigh] .w-wing{transform:rotate(calc(var(--strain)*-34deg*var(--lift,1)))}
+.wade[data-mood=weigh] .w-crest{transform:rotate(calc(var(--strain)*-38deg*var(--alarm,1)))}
 .wade[data-mood=weigh] .w-brow,.wade[data-mood=broke] .w-brow,.wade[data-mood=fall] .w-brow{transform:translateY(-4px) rotate(12deg)}
 .wade[data-mood=weigh] .wade-bird{opacity:1}
 .wade[data-mood=broke] .w-upper{animation:w-wobble .34s ease-in-out 5}
 .wade[data-mood=broke] .w-wing{animation:w-flap .34s ease-in-out 5}
-.wade[data-mood=broke] .w-crest,.wade[data-mood=fall] .w-crest{transform:rotate(-44deg)}
+.wade[data-mood=broke] .w-crest,.wade[data-mood=fall] .w-crest{transform:rotate(calc(-44deg*var(--alarm,1)))}
 .wade[data-mood=broke] .w-pencil,.wade[data-mood=write] .w-pencil{opacity:1}
 .wade[data-mood=fall] .w-wing{animation:w-flap .2s ease-in-out 6}
 .wade[data-mood=fall] .w-up{transform:rotate(-50deg)}
@@ -167,10 +168,10 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 .wade[data-mood=write] .w-pencil path:first-child{stroke:var(--blue)}
 .wade[data-mood=write] .w-pencil path:nth-child(3){fill:var(--blue)}
 .wade[data-mood=proud] .w-lid{animation:none;transform:scaleY(.9)}
-.wade[data-mood=talk] .w-jaw{animation:w-talk .26s ease-in-out infinite}
+.wade[data-mood=talk] .w-jaw,.wade.talking .w-jaw{animation:w-talk .26s ease-in-out infinite}
 .wade[data-mood=proud] .w-upper{transform:translateY(-3px);animation:none}
 .wade[data-mood=proud] .w-head{transform:rotate(8deg) translateY(-2px)}
-.wade[data-mood=proud] .w-wing{transform:rotate(-26deg)}
+.wade[data-mood=proud] .w-wing{transform:rotate(calc(-26deg*var(--lift,1)))}
 .wade[data-mood=proud] .w-up{transform:rotate(-16deg)}
 .wade-says{position:absolute;left:calc(34px*var(--size));bottom:calc(166px*var(--size));width:max-content;max-width:170px;background:var(--ink);color:#fff;font-size:15.500px;line-height:1.35;padding:8px 12px;border-radius:12px 12px 12px 3px;opacity:0;transition:opacity .25s}
 .wade-says.on{opacity:1}
@@ -193,3 +194,40 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 #sources .gap { color: var(--red, #c8242f); font-weight: 700; }
+
+/* what this is, said once at the top */
+.masthead{margin-bottom:10px}
+.pitch{max-width:44em;color:var(--graphite);margin-bottom:44px}
+
+/* talking */
+.talkbtn{display:inline-flex;align-items:center;gap:8px;border:1px solid #98a4ae;background:#fff;border-radius:3px;padding:12px 18px;cursor:pointer}
+.talkbtn:hover{border-color:var(--ink)}
+.talkbtn[disabled]{color:#8d969e;cursor:default}
+.talkbtn svg{width:16px;height:20px;flex:none}
+.talk{max-width:720px;background:#f2f5f7;border-radius:3px;padding:16px 18px 18px;margin:-8px 0 30px}
+.talk .line{min-height:1.55em}
+.talk .line+.line{margin-top:4px}
+.talk .you{color:var(--graphite)}
+.talk form{display:flex;gap:12px;margin-top:12px}
+.talk input{flex:1;min-width:0;border:1px solid #98a4ae;border-radius:3px;padding:10px 12px;background:#fff}
+.talk .foot{display:flex;gap:6px 22px;flex-wrap:wrap;margin-top:12px;align-items:baseline}
+.ear{display:inline-block;width:10px;height:10px;border-radius:50%;background:#aab3bb;margin-right:8px}
+.ear.on{background:var(--blue);transform:scale(calc(1 + var(--loud,0)))}
+
+/* the others */
+.cast{display:flex;flex-wrap:wrap;gap:14px 8px;margin-top:16px;list-style:none}
+.cast button{border:0;background:none;padding:6px 4px 8px;cursor:pointer;width:92px;text-align:center;border-radius:3px}
+.cast button:hover,.cast button[aria-pressed=true]{background:#eef2f5}
+.cast svg{width:72px;height:92px;overflow:visible;display:block;margin:0 auto 6px}
+.cast .w-pencil,.cast .w-swing{animation:none}
+.castsays{min-height:1.55em;margin-top:8px}
+@media (max-width:1020px){.pitch{margin-bottom:28px}.go{flex-wrap:wrap;gap:12px 18px}.talk form{flex-wrap:wrap}}
+
+/* each question beside its animal */
+.mini{flex:none;width:34px;height:43px;display:inline-block}
+.mini svg{width:34px;height:43px;overflow:visible;display:block}
+.mini *,.cast svg *{animation:none!important}
+.others li{display:flex;gap:14px;align-items:center}
+.idea{display:flex;gap:12px;align-items:center}
+.talk .line:empty{display:none}
+.margin .talk{background:#fff;margin:4px 0 24px}

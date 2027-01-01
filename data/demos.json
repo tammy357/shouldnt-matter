@@ -19,7 +19,8 @@
         "Male penguins are heavier than female penguins.",
         "Gentoo penguins have the longest flippers of all.",
         "Growing heavier makes a penguin's flippers longer."
-      ]
+      ],
+      "who": "penguin"
     },
     {
       "key": "berkeley",
@@ -40,7 +41,8 @@
         "low": "women",
         "outcome_yes": "yes"
       },
-      "fault": "Women applied to the departments that were hardest to get into."
+      "fault": "Women applied to the departments that were hardest to get into.",
+      "who": "owl"
     },
     {
       "key": "nile",
@@ -58,7 +60,8 @@
         "predictor": "year",
         "direction": -1
       },
-      "fault": "One drop after 1898, and no trend on either side of it."
+      "fault": "One drop after 1898, and no trend on either side of it.",
+      "who": "heron"
     },
     {
       "key": "same",
@@ -78,7 +81,8 @@
         "high": "Chinstrap",
         "low": "Adelie"
       },
-      "fault": "Chinstrap females are heavier and Chinstrap males lighter, and the two cancel out."
+      "fault": "Chinstrap females are heavier and Chinstrap males lighter, and the two cancel out.",
+      "who": "penguin"
     },
     {
       "key": "mice",
@@ -96,13 +100,14 @@
       },
       "fault": "48 wells are only 12 mice.",
       "thing": "measurements",
-      "ask": []
+      "ask": [],
+      "who": "mouse"
     },
     {
       "key": "gentoo",
       "real": true,
       "file": "penguins.csv",
-      "sentence": "Gentoo penguins are heavier than Ad\u00e9lie penguins.",
+      "sentence": "Gentoo penguins are heavier than Adélie penguins.",
       "about": "The same real penguins, and a conclusion that is true",
       "claim": {
         "kind": "difference",
@@ -116,7 +121,8 @@
       "ask": [
         "Chinstrap penguins have the longest bills of all.",
         "Penguins on Dream island are lighter than the rest."
-      ]
+      ],
+      "who": "penguin"
     },
     {
       "key": "plates",
@@ -132,7 +138,8 @@
         "low": "control"
       },
       "fault": "One plate carries the effect, and every plate holds only one treatment.",
-      "hidden": true
+      "hidden": true,
+      "who": "mouse"
     },
     {
       "key": "edge",
@@ -148,7 +155,8 @@
         "low": "control"
       },
       "fault": "The result sits on the line; rounding alone can flip it.",
-      "hidden": true
+      "hidden": true,
+      "who": "mouse"
     }
   ]
 }

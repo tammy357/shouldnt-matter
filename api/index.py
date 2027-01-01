@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from referee import engine, gemini, plain, weight, world        # noqa: E402
+from referee import cast, engine, gemini, plain, weight, world        # noqa: E402
 from referee.claims import Claim, of, prepare, sensible_margin   # noqa: E402
 
 DATA = ROOT / "data"
@@ -71,7 +71,10 @@ _plans: dict[tuple[str, str], dict[str, Any]] = {}
 if (DATA / "recorded.json").exists():
     for _r in json.loads((DATA / "recorded.json").read_text()):
         _plans[(_r["demo"], _r["sentence"])] = _r["plan"]
-_sounds: dict[str, tuple[bytes, str]] = {}
+_sounds: dict[tuple[str, str], tuple[bytes, str]] = {}
+_calls: dict[str, Any] = {"date": "", "n": 0, "by": defaultdict(int)}
+VOICE_PER_DAY = int(os.environ.get("LIMIT_VOICE_PER_DAY", "60"))
+VOICE_PER_PERSON = int(os.environ.get("LIMIT_VOICE_PER_PERSON", "6"))
 _day = {"date": "", "n": 0}
 
 
@@ -138,6 +141,7 @@ class Source(BaseModel):
 
 class PlanRequest(Source):
     sentence: str = Field(min_length=8, max_length=300)
+    who: str = Field(default="", max_length=20)          # the animal already on the line, if the data has one
 
 
 class FindRequest(BaseModel):
@@ -283,7 +287,7 @@ def demos():
         if d.get("hidden"):
             continue
         w, c = _ready(pd.read_csv(DATA / d["file"]), Claim(**d["claim"]))
-        out.append({k: d.get(k) for k in ("key", "sentence", "about", "real", "thing", "ask")}
+        out.append({k: d.get(k) for k in ("key", "sentence", "about", "real", "thing", "ask", "who")}
                    | {"kind": c.kind, "plot": engine.base_plot(w, c), "base": of(w, c).as_dict()})
     return {"demos": out, "public_data": bool(world.key())}
 
@@ -348,14 +352,15 @@ def make_plan(req: PlanRequest, request: Request):
     base = of(w, c)
     parts = gemini.tidy_parts(sentence, reading.get("parts"))
     out = {"claim": c.as_dict(), "parts": parts, "base": base.as_dict(), "plot": engine.base_plot(w, c),
-           "model": model, "earlier": earlier, "findings": [], "stands": base.holds}
+           "model": model, "earlier": earlier, "findings": [], "stands": base.holds,
+           "who": DEMOS[req.demo].get("who", "heron") if req.demo else cast.pick(req.who or reading.get("mascot"))}
     if not base.holds:
         return out | {"ticket": None}
     seen: set[str] = set()
     checks = reading.get("checks") or []
     out["findings"], out["decision_model_used"] = _judge(checks + world.owed(df, checks), w, c, base, sentence, parts, seen)
     out["findings"] += _cause(reading, parts, c)
-    out["ticket"] = _ticket({"sentence": sentence, "claim": c.as_dict(), "parts": parts, "seen": sorted(seen),
+    out["ticket"] = _ticket({"who": out["who"], "sentence": sentence, "claim": c.as_dict(), "parts": parts, "seen": sorted(seen),
                              "rows": len(w), "findings": [_brief(f) for f in out["findings"]]})
     return out
 
@@ -433,20 +438,46 @@ def story(req: SayRequest, request: Request):
 @app.post("/api/say")
 def say(req: SayRequest, request: Request):
     """The verdict, read aloud. Only text this server wrote can be spoken."""
-    text = _open(req.ticket).get("say")
+    told = _open(req.ticket)
+    text, who = told.get("say"), cast.pick(told.get("who"))
     if not text:
         raise HTTPException(400, "There is nothing to read out.")
-    if text not in _sounds:
+    if (who, text) not in _sounds:
         _ease(request)
         try:
-            sound = gemini.speak(text)
+            sound = gemini.speak(text, who)
         except Exception as exc:                      # noqa: BLE001 - the page falls back to the browser's voice
             raise HTTPException(502, str(exc) if isinstance(exc, gemini.GeminiError) else gemini.reason(exc)) from None
         if len(_sounds) > 40:
             _sounds.clear()
-        _sounds[text] = sound
-    body, kind = _sounds[text]
+        _sounds[who, text] = sound
+    body, kind = _sounds[who, text]
     return Response(body, media_type=kind)
+
+
+class VoiceRequest(BaseModel):
+    who: str = "heron"
+    attempt: int = Field(default=0, ge=0, le=5)
+
+
+@app.post("/api/voice")
+def voice(req: VoiceRequest, request: Request):
+    """Open the live line: one short conversation with one referee."""
+    _ease(request)
+    if req.attempt >= len(gemini.LIVE_MODELS):
+        raise HTTPException(503, "The live line is not answering just now.")
+    today, who = time.strftime("%Y-%m-%d", time.gmtime()), _who(request)
+    if _calls["date"] != today:
+        _calls.update(date=today, n=0, by=defaultdict(int))
+    if req.attempt == 0:
+        if _calls["by"][who] >= VOICE_PER_PERSON or _calls["n"] >= VOICE_PER_DAY:
+            raise HTTPException(429, "The live line has had all the calls it can take today.")
+        _calls["n"] += 1
+        _calls["by"][who] += 1
+    try:
+        return gemini.live_line(cast.pick(req.who), gemini.LIVE_MODELS[req.attempt]) | {"minutes": gemini.LIVE_MINUTES}
+    except Exception as exc:                          # noqa: BLE001 - the page offers dictation instead
+        raise HTTPException(503, "The live line is not answering just now.") from exc
 
 
 def _own_words(t: dict[str, Any]) -> dict[str, Any]:
@@ -479,7 +510,7 @@ def last_word(req: NextRequest, request: Request):
     if not failed:
         v["sentence"] = t["sentence"]          # nothing broke, so nobody gets to reword it
     aloud = f"{v['sentence']} {v['why']}" if failed else f"It stands. {v['why']}"
-    return v | {"failed": failed, "voice": _ticket({"say": aloud[:600]})}
+    return v | {"failed": failed, "voice": _ticket({"say": aloud[:600], "who": t.get("who")})}
 
 
 @app.get("/")
