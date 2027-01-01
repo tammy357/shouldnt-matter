@@ -9,7 +9,10 @@ const b64 = buf => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; 
 const send = m => { if (talk.ws && talk.ws.readyState === 1 && talk.ready) talk.ws.send(JSON.stringify(m)); };
 const talkSays = t => { $("talkState").textContent = t; };
 
-tell = text => send({ realtimeInput: { text: "[page] " + text } });          // app.js calls this with computed results only
+tell = text => {
+  let first = ""; if (talk.ready && talk.name !== wade.name) { talk.name = wade.name; first = `${wade.name} the ${wade.cast.animal} has hopped onto the line to take this question. From now on you are ${wade.name}. `; }
+  send({ realtimeInput: { text: "[page] " + first + text } });
+};          // app.js calls this with computed results only
 
 function scene() {
   const s = [`On screen now: ${$("about").textContent} The sentence being questioned: "${sentence}".`];

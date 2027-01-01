@@ -84,7 +84,7 @@ async function replay(f, b) { if (busy) return; if (f.frame && await act(f, b)) 
 // ---- the guess: how few rows is this resting on?
 let guess = null, guessed = null;
 // Beside the chart when there is room, above it on a phone, so the fall is never off screen.
-function seat() { const wide = innerWidth > 1020, box = $("guess"); wide ? $("notes").before(box) : $("figure").before(box); wide ? $("status").before($("talk")) : document.querySelector(".go").after($("talk")); }
+function seat() { const wide = innerWidth > 1020, box = $("guess"); wide ? $("notes").before(box) : $("figure").before(box); wide ? $("notes").parentNode.querySelector("h2").after($("talk"), $("status")) : document.querySelector(".go").after($("status"), $("talk")); }
 seat(); addEventListener("resize", seat);
 function showChart() { const r = $("figure").getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) $("figure").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: innerWidth > 1020 ? "nearest" : "center" }); }
 function askGuess(n) {          // resolves when they lock one in, or choose not to
@@ -156,7 +156,7 @@ async function run() {
   }
   const t0 = Date.now(), clock = setInterval(() => status(`Gemini is reading the sentence and deciding what to test. ${(s => s + (s === 1 ? " second" : " seconds"))(Math.round((Date.now() - t0) / 1000))}.`), 500);
   status("Gemini is reading the sentence and deciding what to test.");
-  if (innerWidth <= 1020 && !ready) $("status").scrollIntoView({ behavior: "smooth", block: "center" });
+  if (innerWidth <= 1020 && !ready) $("claim").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" });
   try {
     const d = await post("/api/plan", { ...src, sentence, who: (demo && demo.who) || "" }); clearInterval(clock); if (id !== runNo) return;
     become((demo && demo.who) || d.who, sentence); base = d.base; setSentence(sentence, d.parts); $("figure").hidden = false; plot.load(d.plot); calmCaption();
