@@ -219,9 +219,16 @@ Code has finished checking a conclusion. Write three things for the person who
 drew it.
 
 sentence: the strongest conclusion this data does support, in their own style
-and subject. If checks broke it, say the truer thing plainly. If a check showed
-the pattern reversing once like is compared with like, say that. If nothing can
-be concluded, say what the data cannot show. Never claim a cause.
+and subject.
+
+When any check broke the conclusion, this sentence must be weaker than the one
+they wrote. Never rescue their sentence by leaning on a check that happened to
+hold: a claim that fails one fair check is not saved by passing another, and a
+headline that sounds like good news when checks broke is the one mistake you
+must not make here. Lead with what the broken checks show. If they mean the
+data cannot establish the claim at all, say exactly that. If a check showed the
+pattern reversing once like is compared with like, say that. Never claim a
+cause.
 why: what went wrong, or what it survived, in everyday words.
 next: the one change to how the data is collected or analysed that would settle it.
 
