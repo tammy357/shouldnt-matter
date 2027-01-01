@@ -29,6 +29,8 @@ from . import gemini
 
 PLACES = {"countries": ("Earth", "Country"), "us_states": ("country/USA", "State")}
 LOOK_AT = 7              # catalogue entries considered per measure
+PEOPLE = "Count_Person"
+ALREADY_A_RATE = re.compile(r"^(Percent|Median|Mean|Average)_|PerCapita|AsFractionOf|AsAFractionOf")
 STALE = 12               # years older than the newest before a value is dropped
 FEWEST = 20
 MOST_BYTES = 30_000_000
@@ -109,14 +111,17 @@ people, single events, opinions, or the future, or when it needs facts about
 individuals that statistics about places cannot give.
 """
 PICKED = {"type": "object", "required": ["picks"], "properties": {"picks": {"type": "array", "items": {
-    "type": "object", "required": ["thing", "id"], "properties": {
+    "type": "object", "required": ["thing", "id", "total"], "properties": {
         "thing": {"type": "integer", "description": "the number of the thing wanted"},
-        "id": {"type": "string", "description": "the id of the series that measures it, or empty if none really does"}}}}}}
+        "id": {"type": "string", "description": "the id of the series that measures it, or empty if none really does"},
+        "total": {"type": "boolean", "description": "true if that series is a head count or a grand total, which code must divide by population; false for a rate, percentage, median or anything already per person"}}}}}}
 PICKED_SYSTEM = """\
 For each thing wanted, choose the one series from its own list that measures it.
 Prefer a rate, percentage, median or amount per person over a total, a series
 about everyone over one about a subgroup, more places over fewer, and newer over
-older. Leave id empty when nothing in the list truly measures it. A near miss is
+older. A total will do when there is no rate, as long as dividing it by
+population gives what the sentence means: mark it as a total and code divides.
+Leave id empty when nothing in the list truly measures it. A near miss is
 worse than nothing, because people will believe the result.
 """
 
@@ -216,7 +221,7 @@ def find(sentence: str) -> dict[str, Any]:
 
     listed = _search(main + extra)
     ids = sorted({c["id"] for rows in listed.values() for c in rows})
-    have = _numbers(ids, where) if ids else {}
+    have = _numbers(sorted({*ids, PEOPLE}), where) if ids else {}
     text, allowed = [], {}
     for k, m in enumerate(main + extra, 1):
         rows = [c for c in listed[m["label"]] if c["id"] in have and len(have[c["id"]]["values"]) >= FEWEST]
@@ -229,11 +234,17 @@ def find(sentence: str) -> dict[str, Any]:
         if not rows:
             text.append("- nothing found")
     picks, _ = gemini._ask(PICKED_SYSTEM, f"THE SENTENCE\n{sentence}\n\n" + "\n".join(text), PICKED, "low")
-    wanted, chosen = [m["label"] for m in main + extra], {}
+    wanted, chosen, share = [m["label"] for m in main + extra], {}, set()
     for p in picks.get("picks") or []:
         k = p.get("thing")
         if isinstance(k, int) and 1 <= k <= len(wanted) and p.get("id") in allowed[wanted[k - 1]]:
-            chosen[wanted[k - 1]] = p["id"]
+            sv = chosen[wanted[k - 1]] = p["id"]
+            if p.get("total") is True and sv != PEOPLE and not ALREADY_A_RATE.search(sv) and "ercent" not in have[sv]["unit"]:
+                share.add(sv)
+    people = (have.get(PEOPLE) or {}).get("values") or {}
+    for sv in share:
+        kept = {p: 100 * v / people[p] for p, v in have[sv]["values"].items() if people.get(p)}
+        have[sv] = {**have[sv], "values": kept}
     missing = [m["label"] for m in main if m["label"] not in chosen]
     if missing:
         raise NotFound(f"I could not find public numbers for {' or '.join(missing)} across "
@@ -260,7 +271,7 @@ def find(sentence: str) -> dict[str, Any]:
             # a third thing becomes bands, so like can be compared with like
             names = BANDS[5] if df[col].notna().sum() >= 100 else BANDS[3]
             df[f"{col}_band"] = pd.qcut(df[col].rank(method="first"), len(names), labels=names).astype(object)
-        sources.append({"column": col, "about": allowed[m["label"]][sv]["about"], "source": h["source"],
+        sources.append({"column": col, "about": allowed[m["label"]][sv]["about"] + (" (per 100 people)" if sv in share else ""), "source": h["source"],
                         "url": h["url"] if h["url"].startswith("https://") or h["url"].startswith("http://") else "",
                         "from": h["from"], "to": h["to"], "id": sv, "main": m in main})
     if Counter(df["region"])["other"] == len(df):

@@ -4,6 +4,7 @@ No test here calls Gemini. The engine is fed recipes directly, and the Google
 calls go to a stand-in server that speaks the same format.
 """
 import itertools
+import io
 import json
 import sys
 import threading
@@ -449,6 +450,29 @@ def _asks(problem="", pick="Net_Percent"):
                     {"label": "births", "search": "births"}], "also": [{"label": "income", "search": "income"}]}, "m"
         return {"picks": [{"thing": 1, "id": pick}, {"thing": 2, "id": "Births_Rate"}, {"thing": 3, "id": "Income_Each"}]}, "m"
     return ask
+
+
+def test_a_head_count_is_divided_by_population(monkeypatch):
+    def call(path, body):
+        if path != "observation":
+            return _commons(path, body)
+        sizes = {"Count_Person": 1000, "Net_Percent": 250, "Births_Rate": 7}
+        return {"facets": {"1": {"importName": "Census"}, "2": {"importName": "Census", "unit": "Percent"}}, "byVariable": {sv: {"byEntity": {f"country/{i:03d}": {"orderedFacets": [
+            {"facetId": "2" if sv == "Net_Percent" else "1", "observations": [{"date": "2023", "value": sizes[sv] * (i + 1)}]}]} for i in range(30)}}
+            for sv in body["variable"]["dcids"] if sv in sizes}}
+
+    def ask(system, prompt, schema, think):
+        d, m = _asks()(system, prompt, schema, think)
+        for p in d.get("picks", []):
+            p["total"] = True
+        return d, m
+    monkeypatch.setattr(world, "_call", call)
+    monkeypatch.setattr(world.gemini, "_ask", ask)
+    d = world.find("Countries with more internet have fewer births.")
+    t = pd.read_csv(io.StringIO(d["csv"]))
+    assert np.allclose(t["births"], 0.7)                                # a count becomes a share
+    assert "per 100 people" in d["sources"][1]["about"]
+    assert t["internet_use"].nunique() == 30 and "per 100" not in d["sources"][0]["about"]   # a percentage is left alone
 
 
 def test_a_claim_about_the_world_becomes_a_table(app, monkeypatch):
