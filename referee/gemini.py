@@ -43,7 +43,7 @@ FALLBACK = os.environ.get("GEMINI_FALLBACK_MODEL", MODELS[-1])
 TIMEOUT_MS = int(os.environ.get("GEMINI_TIMEOUT_MS", "7000"))
 _working: list[str] = []          # first model that answered, remembered while warm
 _dead: set[str] = set()
-VOICE_MODEL = os.environ.get("GEMINI_VOICE_MODEL", "gemini-3.8-flash-tts")
+VOICE_MODELS = os.environ.get("GEMINI_VOICE_MODELS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",")
 VOICE = os.environ.get("GEMINI_VOICE", "Achird")
 DECISION = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-2")
 FEW = 12
@@ -311,13 +311,24 @@ def who(sentence: str, said: str, facts: list[dict[str, Any]], averages: list[st
 
 def speak(text: str) -> tuple[bytes, str]:
     """The heron's voice: sound bytes and their type."""
-    client = _client(timeout=25_000)         # kept in a name: it closes itself when dropped
-    it = client.interactions.create(
-        model=VOICE_MODEL, store=False, response_format={"type": "audio"},
-        input=[{"type": "user_input", "content": [{"type": "text", "text": text, "annotations": [
-            {"type": "speech_metadata", "style": "a wise, kind, slightly amused old bird giving a friend honest news"}]}]}],
-        generation_config={"speech_config": [{"voice": VOICE}]})
-    return base64.b64decode(it.output_audio.data), it.output_audio.mime_type or "audio/wav"
+    client, last = _client(timeout=20_000), None
+    for model in VOICE_MODELS:
+        try:
+            it = client.interactions.create(
+                model=model, store=False, response_format={"type": "audio"},
+                input=[{"type": "user_input", "content": [{"type": "text", "text": text, "annotations": [
+                    {"type": "speech_metadata", "style": "a wise, kind, slightly amused old bird giving a friend honest news"}]}]}],
+                generation_config={"speech_config": [{"voice": VOICE}]})
+            return base64.b64decode(it.output_audio.data), it.output_audio.mime_type or "audio/wav"
+        except Exception as exc:                      # noqa: BLE001 - try the next voice
+            print(f"voice {model}: {type(exc).__name__}: {str(exc)[:300]}", file=sys.stderr)
+            last = exc
+    raise GeminiError(reason(last))
+
+
+def reason(exc: Any) -> str:
+    """Enough to fix a problem by, and nothing that could hold a key."""
+    return f"{getattr(exc, 'status_code', None) or getattr(exc, 'code', None) or ''} {type(exc).__name__}".strip()
 
 
 # ------------------------------------------------------- judging the phrases

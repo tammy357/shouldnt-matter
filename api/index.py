@@ -381,7 +381,7 @@ def say(req: SayRequest, request: Request):
         try:
             sound = gemini.speak(text)
         except Exception as exc:                      # noqa: BLE001 - the page falls back to the browser's voice
-            raise _busy(exc) from None
+            raise HTTPException(502, str(exc) if isinstance(exc, gemini.GeminiError) else gemini.reason(exc)) from None
         if len(_sounds) > 40:
             _sounds.clear()
         _sounds[text] = sound

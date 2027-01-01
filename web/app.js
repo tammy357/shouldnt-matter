@@ -212,11 +212,12 @@ function hear(v) {
     b.textContent = "Clearing his throat..."; b.disabled = true; let sound = null;
     try {
       const r = await fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: v.voice }) });
-      if (!r.ok) throw 0;
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
       sound = new Audio(URL.createObjectURL(await r.blob())); sound.onended = stop; await sound.play(); playing = () => sound.pause();
     } catch (e) {          // the browser's own voice, if Google's is busy
       if (!window.speechSynthesis) { b.textContent = "No voice available just now"; b.disabled = false; return; }
-      const u = new SpeechSynthesisUtterance(`${v.sentence} ${v.why || ""}`); u.lang = "en-GB"; u.onend = stop; speechSynthesis.cancel(); speechSynthesis.speak(u); playing = () => speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(`${v.sentence} ${v.why || ""}`); u.lang = "en-GB"; u.onend = stop; speechSynthesis.cancel(); speechSynthesis.speak(u);
+      if (!b.told) { b.told = true; b.parentNode.after(el("p", "hint", `Google's voice did not answer just now (${e.message}), so this is your browser's.`)); } playing = () => speechSynthesis.cancel();
     }
     b.disabled = false; b.textContent = "Stop"; wade.mood("talk", "");
   };

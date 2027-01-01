@@ -83,7 +83,7 @@ export GEMINI_API_KEY=...            # stays on the server
 
 Open http://127.0.0.1:8000. Tests need no key: `pip install pytest httpx`, then `python -m pytest tests`.
 
-To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Optional: `GEMINI_MODELS` (comma separated, tried in order), `GEMINI_TIMEOUT_MS`, `GEMINI_DECISION_MODEL`, `GEMINI_VOICE`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
+To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Optional: `GEMINI_MODELS` (comma separated, tried in order), `GEMINI_TIMEOUT_MS`, `GEMINI_DECISION_MODEL`, `GEMINI_VOICE_MODELS`, `GEMINI_VOICE`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
 
 ## What it does not do
 
