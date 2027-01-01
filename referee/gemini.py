@@ -42,7 +42,7 @@ def _client(**http: Any):
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         raise GeminiError("GEMINI_API_KEY is not set on the server")
-    options = {"timeout": 45_000, **http}
+    options = {"timeout": int(os.environ.get("GEMINI_TIMEOUT_MS", "20000")), **http}
     if os.environ.get("GEMINI_BASE_URL"):           # used by the tests
         options["base_url"] = os.environ["GEMINI_BASE_URL"]
     return genai.Client(api_key=key, http_options=options)

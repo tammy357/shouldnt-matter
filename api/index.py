@@ -200,6 +200,36 @@ def health():
             "key_present": bool(os.environ.get("GEMINI_API_KEY"))}
 
 
+@app.get("/api/selftest")
+def selftest():
+    """Which Google calls actually work from here. No secrets: only the kind of
+    error and its first line, with anything key-shaped removed."""
+    import traceback
+
+    def safe(exc: Exception) -> str:
+        text = f"{type(exc).__name__}: {exc}"
+        return re.sub(r"AIza[\w-]+", "[key]", text)[:400]
+
+    out: dict[str, Any] = {"model": gemini.MODEL, "fallback": gemini.FALLBACK,
+                           "decision_model": gemini.DECISION,
+                           "key_present": bool(os.environ.get("GEMINI_API_KEY"))}
+    tiny = {"type": "object", "required": ["word"], "properties": {"word": {"type": "string"}}}
+    for label, fn in (
+        ("interactions_schema_low", lambda: gemini._ask("Reply in JSON.", "Say hello.", tiny, "low")),
+        ("interactions_schema_default", lambda: gemini._ask("Reply in JSON.", "Say hello.", tiny, "medium")),
+        ("decisions", lambda: gemini.phrases("Cats are tall.", [{"text": "Cats", "role": "who"},
+                                             {"text": "are tall", "role": "claim"}],
+                                             [{"name": "n", "did": "d", "verdict": "broke", "note": "gone", "after": None}])),
+    ):
+        started = time.time()
+        try:
+            out[label] = {"ok": True, "got": str(fn())[:200], "seconds": round(time.time() - started, 1)}
+        except Exception as exc:                      # noqa: BLE001 - this endpoint exists to report them
+            out[label] = {"ok": False, "error": safe(exc), "seconds": round(time.time() - started, 1),
+                          "where": traceback.format_exc().strip().splitlines()[-2].strip()[:200]}
+    return out
+
+
 @app.get("/api/demos")
 def demos():
     out = []
@@ -219,6 +249,8 @@ def make_plan(req: PlanRequest, request: Request):
     try:
         reading, model = gemini.plan(df, sentence)
     except gemini.GeminiError as exc:
+        raise _busy(exc) from None
+    except Exception as exc:                          # noqa: BLE001 - never a blank page
         raise _busy(exc) from None
     try:
         c = _claim(reading, df)
