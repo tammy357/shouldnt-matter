@@ -279,7 +279,7 @@ def app(monkeypatch):
                      "content": [{"type": "audio", "data": "UklGRg==", "mime_type": "audio/wav"}]}]}
             else:
                 keys = b["response_format"]["schema"]["properties"]
-                text = PLAN if "parts" in keys else TRUER if "next" in keys else {"sentence": "Most of them are Adelie."} if "sentence" in keys else {"checks": [
+                text = PLAN if "parts" in keys else TRUER if "next" in keys else {"sentence": "55 of the 62 are Adelie."} if "sentence" in keys else {"checks": [
                     {"name": "both", "noticed": "sex too", "steps": [S("compare_within", "species"), S("compare_within", "sex")]}]}
                 r = {"id": "1", "object": "interaction", "status": "completed", "model": b["model"],
                      "created": "2027-01-01T00:00:00Z", "updated": "2027-01-01T00:00:00Z",
@@ -325,7 +325,7 @@ def test_a_whole_run(app):
 
 def test_the_rows_holding_it_up_are_explained_without_sending_them(app):
     d = app.post("/api/weigh", json={"demo": "penguins"}).json()
-    assert app.post("/api/story", json={"ticket": d["tell"]}).json()["story"] == "Most of them are Adelie." and "gone" not in d and d["k"] == 62
+    assert app.post("/api/story", json={"ticket": d["tell"]}).json()["story"] == "55 of the 62 are Adelie." and "gone" not in d and d["k"] == 62
     asked = app.calls[-1][1]["input"]
     assert "Adelie" in asked and "39.1" not in asked
     assert app.post("/api/weigh", json={"csv": "a,b\n1,2\n"}).status_code == 400

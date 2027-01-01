@@ -294,7 +294,8 @@ those alike, that already explains it, so leave next empty.
 halves plainly, and describe the check that was really run:
 - "Compare only inside the same Y": say what is true overall, then what happens
   among those alike. If it vanished: "Towns with more cafes have more crime, but
-  not when towns of a similar size are compared." If it reversed: "Bigger wards
+  not when towns of a similar size are compared." For named groups say
+  "inside the same department", never "of a similar kind". If it reversed: "Bigger wards
   have slower recoveries overall, but among wards of the same type the bigger ones
   recover faster." Name both things being measured, as the original sentence does.
 - "Give each Y one averaged value": nothing was compared with itself. Repeats from
