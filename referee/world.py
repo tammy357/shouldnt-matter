@@ -52,14 +52,14 @@ BANDS = {3: ["lowest third", "middle third", "highest third"],
          5: ["lowest fifth", "second fifth", "middle fifth", "fourth fifth", "highest fifth"]}
 
 
-def owed(df: pd.DataFrame, checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def owed(df: pd.DataFrame, checks: list[dict[str, Any]], about: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     """Gemini asked for these columns because they could drive both sides. If it
     then forgot to use one, code runs the check anyway: "it stands" must not
     mean "nobody looked"."""
     used = {s.get("column") for c in checks for s in c.get("steps") or []}
     out = []
     for col in df.columns:
-        if col.endswith("_band") and col not in used and set(df[col].dropna()) in [set(b) for b in BANDS.values()]:
+        if col.endswith("_band") and col[:-5] not in about and col not in used and set(df[col].dropna()) in [set(b) for b in BANDS.values()]:
             out.append({"name": col, "noticed": f"Places also differ in {col[:-5].replace('_', ' ')}, which could be driving both sides.",
                         "steps": [{"do": "compare_within", "column": col}]})
     return out

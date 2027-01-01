@@ -754,3 +754,21 @@ def test_a_sentence_about_something_else_is_turned_away(app, monkeypatch):
     monkeypatch.setattr(gemini, "plan", lambda df, s, **k: (wrong, "m"))
     r = app.post("/api/plan", json={"demo": "penguins", "sentence": "Countries that eat more chocolate win more Nobel prizes."})
     assert r.status_code == 422 and "not countries" in r.json()["detail"]
+
+
+def test_a_claim_is_never_tested_against_itself():
+    """Seen live: health spending was "explained away" by comparing countries that spend the same on health."""
+    r = np.random.default_rng(3)
+    spend = np.exp(r.normal(6.5, 1.3, 190))
+    t = pd.DataFrame({"life": 50 + 4 * np.log(spend) + r.normal(0, 4, 190), "spending": spend, "site": r.choice(list("ABCD"), 190)})
+    t["spending_band"] = pd.qcut(t.spending, 5, labels=world.BANDS[5]).astype(object)
+    t["life_band"] = pd.qcut(t.life, 3, labels=world.BANDS[3]).astype(object)
+    c = Claim("association", "life", "spending")
+    w = prepare(t, c)
+    for col in ("spending_band", "life_band"):
+        f = engine.check(w, c, of(w, c), {"steps": [S("compare_within", col)]})
+        assert f["verdict"] == "refused" and "being tested" in f["note"]
+    assert engine.check(w, c, of(w, c), {"steps": [S("compare_within", "site")]})["verdict"] == "held"
+    assert [x["name"] for x in world.owed(t, [], ("life", "spending"))] == []
+    far = pd.DataFrame({"_x": np.r_[np.arange(20.), 100 + np.arange(20.)], "_y": r.normal(size=40), "kind": ["a"] * 20 + ["b"] * 20})
+    assert not recipes.retells(far, "kind", Claim("association", "kind_y", "kind_x"))              # groups that sit far apart are groups, not bands

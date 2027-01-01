@@ -52,7 +52,7 @@ def app_says(df, sentence):
     if not base.holds:
         return False, "the pattern was not there to begin with", model
     checks = reading.get("checks") or []
-    found = [engine.check(w, c, base, r) for r in checks + world.owed(df, checks)]
+    found = [engine.check(w, c, base, r) for r in checks + world.owed(df, checks, (c.outcome, c.predictor))]
     more, _ = gemini.follow_up(df, sentence, [_brief(f) for f in found])
     found += [engine.check(w, c, base, r) for r in more]
     bad = [f for f in found if f["verdict"] in engine.FAILS]

@@ -233,3 +233,4 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 .margin .talk{background:#fff;margin:4px 0 24px}
 @media (max-width:1020px){.proof .status{margin:-14px 0 26px}.proof .status:empty{display:none}}
 #notes>.hint{margin-bottom:12px}
+.answer>.primary{margin-top:14px}

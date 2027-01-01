@@ -7,6 +7,7 @@ while the steps themselves stay something code can validate, run and explain.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -59,6 +60,32 @@ class State:
         return out.to_numpy()
 
 
+def retells(w: pd.DataFrame, col: str, c: Claim) -> bool:
+    """Is this column one of the two things in the sentence, cut into bands?
+    Then comparing inside it holds still the very thing being tested. Spending
+    never seems to matter among places that spend the same. Bands follow one
+    another with no overlap and no more of a gap than there is inside them,
+    which is what tells them from groups that merely sit far apart. A few real
+    groups can fall like that by luck, so their name has to agree as well."""
+    g, word = labels(w[col]), lambda s: {p for p in re.split(r"[^a-z]+", str(s).lower()) if len(p) > 2}
+    for v, called in (("_x", c.predictor), ("_y", c.outcome)):
+        if g.nunique() < 5 and not word(col) & word(called):
+            continue
+        x = w[v] if v in w else None
+        if x is None or not pd.api.types.is_numeric_dtype(x) or x.nunique() < 12 or x.nunique() <= g.nunique():
+            continue
+        ok = x.notna() & w[col].notna()
+        if ok.sum() < 20 or g[ok].nunique() < 2:
+            continue
+        t = pd.DataFrame({"g": g[ok], "x": x[ok].astype(float)}).sort_values("x", kind="stable")
+        ends = t.groupby("g")["x"].agg(["min", "max"]).sort_values(["min", "max"])
+        gaps = ends["min"].to_numpy()[1:] - ends["max"].to_numpy()[:-1]
+        inside = t.groupby("g")["x"].diff().max()
+        if (gaps >= 0).all() and (gaps <= inside).all():
+            return True
+    return False
+
+
 def clean(raw: list[dict[str, Any]], w: pd.DataFrame, c: Claim) -> list[dict[str, Any]]:
     """Return usable steps or raise ValueError saying, in plain words, why not."""
     if not raw:
@@ -109,6 +136,8 @@ def clean(raw: list[dict[str, Any]], w: pd.DataFrame, c: Claim) -> list[dict[str
         else:
             if claimed:
                 raise ValueError(f"{col} is part of the sentence itself")
+            if do in ("compare_within", "shuffle_within", "inside_each") and retells(w, col, c):
+                raise ValueError(f"{col.replace('_', ' ')} is one of the two things in the sentence cut into bands, so comparing inside it would hold still the very thing being tested")
             if do == "inside_each":
                 if c.kind != "same":
                     raise ValueError("looking inside each group separately is for sentences that say two things are the same")

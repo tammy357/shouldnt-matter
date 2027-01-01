@@ -372,7 +372,7 @@ def make_plan(req: PlanRequest, request: Request):
         return out | {"ticket": None}
     seen: set[str] = set()
     checks = reading.get("checks") or []
-    out["findings"], out["decision_model_used"] = _judge(checks + world.owed(df, checks), w, c, base, sentence, parts, seen,
+    out["findings"], out["decision_model_used"] = _judge(checks + world.owed(df, checks, (c.outcome, c.predictor)), w, c, base, sentence, parts, seen,
                                                           playing and playing["strikes"])
     out["findings"] += _cause(reading, parts, c)
     out["ticket"] = _ticket({"tape": list(spot) if playing else None, "who": out["who"], "sentence": sentence, "claim": c.as_dict(), "parts": parts, "seen": sorted(seen),
@@ -522,7 +522,7 @@ def record(demo: str, sentence: str) -> dict[str, Any]:
     if not base.holds:
         return tape
     checks = reading.get("checks") or []
-    found, ok = _judge(checks + world.owed(df, checks), w, c, base, sentence, parts, seen)
+    found, ok = _judge(checks + world.owed(df, checks, (c.outcome, c.predictor)), w, c, base, sentence, parts, seen)
     tape["strikes"] = [f["strikes"] for f in found if f["verdict"] in engine.FAILS]
     t = {"sentence": sentence, "claim": c.as_dict(), "rows": len(w), "findings": [_brief(f) for f in found + _cause(reading, parts, c)]}
     tape["follow"], _ = gemini.follow_up(df, sentence, t["findings"])
