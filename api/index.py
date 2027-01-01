@@ -240,6 +240,8 @@ def _cause(reading: dict[str, Any], parts: list[dict[str, Any]], c: Claim) -> li
 
 
 def _claim(reading: dict[str, Any], df: pd.DataFrame) -> Claim:
+    if reading.get("fits") == "no":          # a real column that means something else is no answer
+        raise ValueError(str(reading.get("problem") or "").strip().rstrip(".")[:300] or "it does not measure what the sentence is about")
     if str(reading.get("problem") or "").strip() and reading.get("outcome") not in df.columns:
         raise ValueError(str(reading["problem"])[:300])
     unit = reading.get("unit") or ""

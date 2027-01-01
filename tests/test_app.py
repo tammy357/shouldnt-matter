@@ -724,3 +724,11 @@ def test_a_count_of_the_removed_rows_is_never_passed_off_as_the_whole_table():
     assert mend("548 of the 4526 rows are men and 512 are department A.", said) == "The 548 rows taken away are men and 512 are department A."
     assert mend("512 of the 4526 rows are in department A.", said) == "512 of the 548 rows taken away are in department A."
     assert mend("55 of the 62 rows are Adelie.", "Taking away at most 62 rows of 342 (18.1%)") == "55 of the 62 rows are Adelie."
+
+
+def test_a_sentence_about_something_else_is_turned_away(app, monkeypatch):
+    """Seen live: chocolate and Nobel prizes were tested on flippers and body mass."""
+    wrong = {**PLAN, "fits": "no", "problem": "The table is about penguins, not countries.", "outcome": "body_mass_g", "predictor": "flipper_length_mm"}
+    monkeypatch.setattr(gemini, "plan", lambda df, s, **k: (wrong, "m"))
+    r = app.post("/api/plan", json={"demo": "penguins", "sentence": "Countries that eat more chocolate win more Nobel prizes."})
+    assert r.status_code == 422 and "not countries" in r.json()["detail"]

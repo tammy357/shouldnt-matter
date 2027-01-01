@@ -182,7 +182,12 @@ def _checks_schema(lo: int, hi: int) -> dict[str, Any]:
             "steps": {"type": "array", "minItems": 1, "maxItems": 3, "items": _step_schema()}}}}
 
 
-PLAN = {"type": "object", "required": ["problem", "mascot", "kind", "outcome", "predictor", "parts", "checks"], "properties": {
+PLAN = {"type": "object", "required": ["measures", "fits", "problem", "mascot", "kind", "outcome", "predictor", "parts", "checks"], "properties": {
+    "measures": {"type": "string", "description": "the two things the sentence compares or relates, in its own words"},
+    "fits": {"type": "string", "enum": ["yes", "no"],
+             "description": "yes if this table really holds those things, under any names, even roughly. no if the sentence is about "
+                            "something these columns do not measure, such as countries and chocolate when the rows are penguins. "
+                            "Doubting the conclusion is never a reason for no"},
     "mascot": cast.CHOICE,
     "problem": {"type": "string", "description": "empty if the sentence can be tested with these columns, otherwise say what is missing"},
     "kind": {"type": "string", "enum": ["difference", "association", "same", "top"],
@@ -227,7 +232,9 @@ decides, and sets aside any check that would also destroy a real effect.
 """
 
 PLAN_SYSTEM = REFEREE + """
-First read the sentence and say which columns it is about. Then split it into
+First read the sentence and say whether this table measures what it is about. If
+it does not, say no. Never borrow a column that means something else. If it does,
+say which columns. Then split it into
 two to six parts, copying its exact words in order, so that each part can stand
 or fall alone. Role "who" is the thing being talked about, "claim" is what is
 said about it, "strength" is a number or a word like significantly, "cause" is

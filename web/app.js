@@ -300,9 +300,9 @@ $("world").onsubmit = async e => {
   plot.blank(); wade.climb(); if (CLAIMS[s]) become(CLAIMS[s], s); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
   const t0 = Date.now(), tick = () => status(`Gemini is looking for public numbers that could test this. ${Math.round((Date.now() - t0) / 1000)} seconds.`), clock = setInterval(tick, 500); tick();
   let d = null;
-  try { d = await (CLAIMS[s] ? ask("/api/found?claim=" + encodeURIComponent(s)) : post("/api/find", { sentence: s })); } catch (x) { if (id === runNo) { status(x.message, true); tell(`The public data search failed: ${x.message}`); wade.mood("idle", "I couldn't find that one.", 5000); } }
+  try { d = await (CLAIMS[s] ? ask("/api/found?claim=" + encodeURIComponent(s)) : post("/api/find", { sentence: s })); } catch (x) { if (id === runNo) { status(`${x.message} The claims listed under “No data?” all have numbers.`, true); tell(`The public data search failed: ${x.message}`); wade.mood("idle", "I couldn't find that one.", 5000); } }
   clearInterval(clock); if (id !== runNo) return; lock(false);
-  if (!d) return;
+  if (!d) { src = demo = null; askAbout(null); $("run").disabled = true; return; }     // never test it on whatever was here before
   src = { csv: d.csv }; demo = { thing: d.thing, who: CLAIMS[s] || d.who }; become(demo.who, s); thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing, d.gap);
   $("about").textContent = `${many(d.rows)} ${d.thing}, from Google Data Commons.`; run();
 };
