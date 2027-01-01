@@ -27,13 +27,16 @@ import pandas as pd
 
 from .recipes import STEPS, labels
 
-# Tried in order, best first. A model that is unreachable from here costs one
-# short timeout, once, and is then skipped for the life of this process.
+# Tried in order. The first one has to be a model that answers quickly: a
+# visitor who waits a minute has already gone. Gemini Helium is last because
+# it did not answer inside the timeout from the deployed server. Override the
+# whole order with GEMINI_MODELS. A model that fails costs one short timeout,
+# once, and is then skipped for the life of this process.
 MODELS = [m.strip() for m in os.environ.get(
-    "GEMINI_MODELS", "gemini-helium,gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite").split(",") if m.strip()]
+    "GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-4-hydrogen,gemini-helium").split(",") if m.strip()]
 MODEL = os.environ.get("GEMINI_MODEL") or MODELS[0]
 FALLBACK = os.environ.get("GEMINI_FALLBACK_MODEL", MODELS[-1])
-TIMEOUT_MS = int(os.environ.get("GEMINI_TIMEOUT_MS", "8000"))
+TIMEOUT_MS = int(os.environ.get("GEMINI_TIMEOUT_MS", "7000"))
 _working: list[str] = []          # first model that answered, remembered while warm
 _dead: set[str] = set()
 DECISION = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-2")
