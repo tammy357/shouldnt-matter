@@ -104,6 +104,12 @@ def _ask(system: str, prompt: str, schema: dict[str, Any], think: str) -> tuple[
 
 # --------------------------------------------------------------- what it sees
 
+def _n(v: float) -> str:
+    """Four figures, and never 1.474e+05: people get shown these."""
+    r = float(f"{v:.4g}")
+    return f"{r:.0f}" if abs(r) >= 10000 else f"{r:.4g}"
+
+
 def summarise(df: pd.DataFrame) -> str:
     """Column names, ranges, averages and how columns nest. Never a row."""
     num = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])]
@@ -116,7 +122,7 @@ def summarise(df: pd.DataFrame) -> str:
         each = f", each appearing {rep.min()} times" if k and rep.min() == rep.max() and rep.max() > 1 else \
             f", appearing {rep.min()} to {rep.max()} times" if k and rep.max() > 1 else ", none repeated"
         if c in num and k > FEW:
-            out.append(f"- {c}: numbers from {s.min():.4g} to {s.max():.4g}, middle {s.median():.4g}, "
+            out.append(f"- {c}: numbers from {_n(s.min())} to {_n(s.max())}, middle {_n(s.median())}, "
                        f"{k} different values{blank}")
         elif k <= FEW:
             out.append(f"- {c}: {k} values ({', '.join(f'{i} x{n}' for i, n in rep.items())}){blank}")
@@ -128,7 +134,7 @@ def summarise(df: pd.DataFrame) -> str:
             part = pd.qcut(df[a], 10, labels=False)
             for v in [n for n in num if n != a and df[n].nunique() > FEW][:4]:
                 m, lo = df.groupby(part)[v].mean(), df.groupby(part)[a].min()
-                runs.append(f"- average {v} along {a}: " + ", ".join(f"from {x:g}: {y:.4g}" for x, y in zip(lo, m)))
+                runs.append(f"- average {v} along {a}: " + ", ".join(f"from {x:g}: {_n(y)}" for x, y in zip(lo, m)))
     if runs:
         out += ["", "In ten equal slices:"] + runs[:6]
     nests = []
@@ -144,7 +150,7 @@ def summarise(df: pd.DataFrame) -> str:
     for c in few[:6]:
         for v in [n for n in num if n != c and df[n].nunique() > FEW][:6]:
             m = df.groupby(labels(df[c]))[v].mean()
-            avgs.append(f"- average {v} by {c}: " + ", ".join(f"{i} {x:.4g}" for i, x in m.items()))
+            avgs.append(f"- average {v} by {c}: " + ", ".join(f"{i} {_n(x)}" for i, x in m.items()))
     if avgs:
         out += ["", "Averages:"] + avgs
     return "\n".join(out)

@@ -26,7 +26,7 @@ Gemini never returns a verdict. Code never guesses.
 3. **Sit the exam.** Before a check may count against anyone it is tested on data with a known answer. We plant a strong real effect in a copy of the table; a check that loses it is set aside as too blunt. A check that removes rows must also do more damage than removing the same number at random. A check that says a trend is really one jump must show that a steady trend of the same size would rarely look that way.
 4. **Ask again.** Gemini sees what broke and may propose up to two follow-ups.
 5. **Strike the words.** Gemini Decision 2 answers one yes-or-no question per phrase, all in one pass. It is only asked about checks code has already failed, so no word can be struck when nothing broke.
-6. **Say what is true.** Gemini writes the strongest sentence the data does support. If it contains a number code did not compute, the answer is thrown away.
+6. **Say what is true.** Gemini writes the strongest sentence the data does support. If it contains a number code did not compute, the answer is thrown away. Decision 2 then reads the new sentence without having seen anything else, and says whether a reader would learn both facts code worked out: what holds overall, and what became of it once the comparison was fair. If not, Gemini writes it again, and if that fails too, code's own plain sentence is used.
 
 ## What you can ask
 
@@ -42,7 +42,7 @@ Gemini never returns a verdict. Code never guesses.
 
 You can ask your own question of any built-in table, paste a CSV, or link a Google Sheet.
 
-**No data at all?** Type a claim about countries or US states, such as "Countries where more people use the internet have fewer children." Gemini works out what to look up and picks from the series that Google Data Commons actually returns. Code fetches the numbers, takes each column from the single source that covers the most places, drops stale years, and adds region and income-style bands so like can be compared with like. The original source of every column is named under the chart. Then it goes through the same checks as any other table. Results are about places, not about the people in them.
+**No data at all?** Type a claim about countries or US states, such as "Countries where more people use the internet have fewer children." Gemini works out what to look up and picks from the series that Google Data Commons actually returns. Code fetches the numbers, always brings income along so that it gets tested, takes each column from the single source that covers the most places, drops stale years, and adds region and income-style bands so like can be compared with like. The original source of every column is named under the chart. Then it goes through the same checks as any other table. Results are about places, not about the people in them.
 
 ## The fewest rows
 
