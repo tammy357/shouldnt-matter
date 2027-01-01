@@ -33,6 +33,11 @@ from . import gemini
 PLACES = {"countries": ("Earth", "Country"), "us_states": ("country/USA", "State")}
 LOOK_AT = 8              # catalogue entries considered per measure
 PEOPLE = "Count_Person"
+# Being rich sits behind most patterns between places, so code always brings it
+# along. Whether that gets tested must not hang on Gemini thinking of it.
+RICHES = {"countries": ("income per person", "Amount_EconomicActivity_GrossDomesticProduction_Nominal_PerCapita", "nominal GDP per capita"),
+          "us_states": ("household income", "Median_Income_Household", "Median household income")}
+ABOUT_MONEY = re.compile(r"Income|GrossDomesticProduction")
 ALREADY_A_RATE = re.compile(r"^(Percent|Median|Mean|Average)_|PerCapita|AsFractionOf|AsAFractionOf")
 PATIENCE = 12            # seconds for one answer from the catalogue, start to finish
 STALE = 12               # years older than the newest before a value is dropped
@@ -264,7 +269,7 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
     listed = _all([lambda: _search(main + extra)])[0]
     if isinstance(listed, Unreachable):
         raise listed
-    groups = [[c["id"] for c in listed[m["label"]]] for m in main + extra] + [[PEOPLE]]
+    groups = [[c["id"] for c in listed[m["label"]]] for m in main + extra] + [[PEOPLE, RICHES[where][1]]]
     have: dict[str, dict[str, Any]] = {}
     for k, got in enumerate(_all([lambda g=g: _numbers(g, where) if g else {} for g in groups])):
         if isinstance(got, Unreachable):
@@ -273,6 +278,9 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
             print(f"data commons: skipped {(main + extra + [{'label': 'population'}])[k]['label']}: {got}", file=sys.stderr)
         else:
             have.update(got)
+    if RICHES[where][1] not in have:
+        again = _all([lambda: _numbers(groups[-1], where)])[0]
+        have.update({} if isinstance(again, Unreachable) else again)
     text, allowed = [], {}
     for k, m in enumerate(main + extra, 1):
         rows = [c for c in listed[m["label"]] if c["id"] in have and len(have[c["id"]]["values"]) >= FEWEST]
@@ -306,6 +314,13 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
     if len({chosen[m["label"]] for m in main}) < len(main):
         raise NotFound("Both halves of that sentence led to the same numbers, so there is nothing to compare.")
 
+    label, sv, about = RICHES[where]
+    if not any(ABOUT_MONEY.search(s) for s in chosen.values()) and sv in have:
+        if label not in allowed:
+            extra.append({"label": label, "search": about})
+        allowed.setdefault(label, {})[sv] = {"id": sv, "about": about}
+        chosen[label] = sv
+    rich = any(ABOUT_MONEY.search(s) for s in chosen.values())
     kept = [m for m in main + extra if m["label"] in chosen]
     places = sorted(set.intersection(*(set(have[chosen[m["label"]]]["values"]) for m in main)))
     if len(places) < FEWEST:
@@ -332,4 +347,5 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
                         "from": h["from"], "to": h["to"], "id": sv, "main": m in main})
     if Counter(df["region"])["other"] == len(df):
         df = df.drop(columns="region")
-    return {"csv": df.to_csv(index=False), "sources": sources, "thing": "US states" if where == "us_states" else "countries", "rows": len(df)}
+    return {"csv": df.to_csv(index=False), "sources": sources, "thing": "US states" if where == "us_states" else "countries", "rows": len(df),
+            "gap": "" if rich else "Income could be behind both sides of this, but the numbers for it did not arrive, so that was not tested. Try again in a minute."}

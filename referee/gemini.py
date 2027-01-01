@@ -246,7 +246,8 @@ write "8 of the 11 rows are treated mice", never "8 mice". Turn column names int
 ordinary words, and never write "equal to".
 
 Do not say whether the number is large or small, and never write "just", "only",
-"handful" or "few" about it.
+"handful" or "few" about it. Good: "33 of the 58 rows are African countries, so
+the pattern leans on that part of the world."
 
 Everyone reading is clever and nobody is a statistician. Use only numbers you
 are given. Do not say the conclusion is false: leaning on a few rows is a reason

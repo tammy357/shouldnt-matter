@@ -250,7 +250,7 @@ function choose(d) {
 }
 // ---- no data of their own: public numbers, one row per place
 const CLAIMS = ["People live longer in countries that emit more carbon dioxide per person.", "Countries where more people use the internet have fewer children.", "US states with more college graduates have more expensive homes.", "People in Europe live longer than people on other continents."];
-function showSources(list, what) {
+function showSources(list, what, gap) {
   const box = $("sources"); box.textContent = ""; box.hidden = !list; if (!list) return;
   const ul = el("ul");
   list.forEach(s => {
@@ -259,11 +259,12 @@ function showSources(list, what) {
     ul.append(li);
   });
   box.append(ul, el("p", "", `Each dot is one of the ${what}, large and small counted alike. What is true of places need not be true of the people in them.`));
+  if (gap) box.append(el("p", "gap", gap));
 }
 $("world").onsubmit = async e => {
   e.preventDefault(); if (busy) return; const s = $("worldText").value.trim() || $("worldText").placeholder;
   if (s.length < 8) { $("worldText").focus(); return status("Write a whole sentence about countries or US states.", true); }
-  const id = ++runNo; lock(true); $("skip").hidden = true; $("notes").textContent = ""; $("answer").hidden = $("guess").hidden = true; showSources(null);
+  const id = ++runNo; lock(true); $("skip").hidden = true; $("notes").textContent = ""; $("answer").hidden = $("guess").hidden = true; showSources(null); key(); caption("");
   $("about").textContent = "Your claim, public data."; setSentence(s); $("figure").hidden = false; scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" });
   plot.blank(); wade.climb(); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
   const t0 = Date.now(), tick = () => status(`Gemini is looking for public numbers that could test this. ${Math.round((Date.now() - t0) / 1000)} seconds.`), clock = setInterval(tick, 500); tick();
@@ -271,7 +272,7 @@ $("world").onsubmit = async e => {
   try { d = await (CLAIMS.includes(s) ? ask("/api/found?claim=" + encodeURIComponent(s)) : post("/api/find", { sentence: s })); } catch (x) { if (id === runNo) { status(x.message, true); wade.mood("idle", "I couldn't find that one.", 5000); } }
   clearInterval(clock); if (id !== runNo) return; lock(false);
   if (!d) return;
-  src = { csv: d.csv }; demo = { thing: d.thing }; thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing);
+  src = { csv: d.csv }; demo = { thing: d.thing }; thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing, d.gap);
   $("about").textContent = `${many(d.rows)} ${d.thing}, from Google Data Commons.`; run();
 };
 CLAIMS.forEach(s => { const b = el("button", "plain", s); b.type = "button"; b.onclick = () => { $("worldText").value = s; $("world").requestSubmit(); }; $("worldIdeas").append(b); });

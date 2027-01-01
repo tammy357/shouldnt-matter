@@ -191,3 +191,5 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
   .note.playing{box-shadow:none;background:#dfe5ea}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+#sources .gap { color: var(--red, #c8242f); font-weight: 700; }

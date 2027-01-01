@@ -296,7 +296,7 @@ def found(request: Request, response: Response, claim: str = Query(min_length=8,
     """The same lookup for the claims printed on the page. It is a GET, so the
     edge keeps the answer and the first visitor of the day pays for the rest."""
     got = find(FindRequest(sentence=claim), request)
-    response.headers["Cache-Control"] = "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
+    response.headers["Cache-Control"] = "no-store" if got.get("gap") else "public, max-age=0, s-maxage=86400, stale-while-revalidate=604800"
     return got
 
 
@@ -320,6 +320,8 @@ def find(req: FindRequest, request: Request):
             raise _busy(exc) from None
         if len(_found) > 100:
             _found.clear()
+        if got.get("gap"):
+            return got                                # worth showing, not worth keeping
         _found[spot] = got
     return _found[spot]
 

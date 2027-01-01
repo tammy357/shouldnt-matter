@@ -468,7 +468,22 @@ def test_a_slow_extra_does_not_sink_the_lookup(monkeypatch):
     monkeypatch.setattr(world, "_call", call)
     monkeypatch.setattr(world.gemini, "_ask", _asks())
     d = world.find("Countries with more internet have fewer births.")
-    assert "income" not in d["csv"].split("\n")[0] and d["rows"] > 20
+    assert "income_per_person_band" in d["csv"].split("\n")[0] and not d["gap"]      # code brought its own
+
+
+def test_income_that_never_arrived_is_admitted_and_not_kept(app, monkeypatch):
+    monkeypatch.setenv("DATA_COMMONS", "k")
+    def call(path, body):
+        if path == "observation" and {"Income_Each", world.RICHES["countries"][1]} & set(body["variable"]["dcids"]):
+            raise world.Unreachable("Data Commons took too long")
+        return _commons(path, body)
+    monkeypatch.setattr(world, "_call", call)
+    monkeypatch.setattr(world.gemini, "_ask", _asks())
+    got = app.get("/api/found", params={"claim": "Countries with more internet have fewer births today."})
+    assert "not tested" in got.json()["gap"] and got.headers["cache-control"] == "no-store"
+    monkeypatch.setattr(world, "_call", _commons)
+    got = app.get("/api/found", params={"claim": "Countries with more internet have fewer births today."})
+    assert not got.json()["gap"] and "s-maxage" in got.headers["cache-control"]
 
 
 def test_code_states_both_halves_and_the_writer_is_held_to_them(monkeypatch):
