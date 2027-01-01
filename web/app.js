@@ -125,6 +125,7 @@ async function weighAct(d, id) {
   box.append(el("p", "", d.note));
   const plain = d.who && d.who[0] ? el("p", "", `${many(d.who[0].here)} of them have ${words(d.who[0].column)} ${d.who[0].level}.`) : el("p");
   box.append(plain);
+  if (d.places) box.append(el("p", "", `The ones doing most of the work: ${d.places.slice(0, 8).join(", ")}${d.k > 8 ? ", and others" : ""}.`));
   told.then(t => { if (t.story && box.contains(plain)) plain.replaceWith(el("p", "story", t.story)); });
   await sleep(guess != null ? 4000 : 3000);
   await wade.climb(); wade.strain(0); wade.mood("idle", "");
@@ -132,7 +133,7 @@ async function weighAct(d, id) {
 
 // ---- a run
 let busy = false, decisive = null;
-function lock(on) { busy = on; $("run").disabled = on; $("skip").hidden = !on; document.querySelectorAll("#list button,#own button,#ask button").forEach(x => { x.disabled = on; }); }
+function lock(on) { busy = on; $("run").disabled = on; $("skip").hidden = !on; document.querySelectorAll("#list button,#own button,#ask button,#world button").forEach(x => { x.disabled = on; }); }
 
 async function run() {
   const id = ++runNo; rush = false; decisive = null; lock(true); $("skip").hidden = true;
@@ -198,7 +199,7 @@ async function run() {
     status("Gemini is writing what this data does support."); wade.mood("write", "");
     const v = await last; if (id !== runNo) return;
     const all = [...d.findings, ...m.findings], ran = all.filter(f => f.verdict !== "refused").length, bad = all.filter(f => FAIL.has(f.verdict)).length;
-    status(`${ran} checks run. ${bad ? bad + (bad === 1 ? " broke" : " broke") + " the conclusion." : "None broke the conclusion."} Press any note to see it again.`);
+    status(`${ran} ${ran === 1 ? "check" : "checks"} run. ${bad ? bad + (bad === 1 ? " broke" : " broke") + " the conclusion." : "None broke the conclusion."} Press any note to see it again.`);
     answer(v, bad); if ($("claim").getBoundingClientRect().top < 0) $("claim").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" });
     wade.mood(bad ? "idle" : "proud", bad ? "There. That's truer." : "It stands. So do I.", 5000);
     if (decisive && (rush || bad > 1)) setTimeout(() => { if (id === runNo && !busy) replay(...decisive); }, 900);
@@ -242,10 +243,38 @@ function choose(d) {
   $("run").textContent = "Try to break it"; $("answer").hidden = true; $("notes").textContent = ""; $("figure").hidden = false;
   status("Press “Try to break it”. Gemini will look for a reason this sentence might be wrong, and code will test it on the data.");
   setSentence(d.sentence); wade.climb(); plot.load(d.plot); calmCaption(); wade.strain(0); wade.mood("idle", "Go on. Try to tip me off.", 5000);
-  askAbout(d);
+  askAbout(d); showSources(null);
   const ul = $("list"); ul.textContent = "";
   demos.filter(x => x.key !== d.key).forEach(x => { const li = el("li"), b = el("button", "plain", x.sentence); b.type = "button"; b.onclick = () => { choose(x); scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); }; li.append(b, el("span", "", " " + x.about + ".")); ul.append(li); });
 }
+// ---- no data of their own: public numbers, one row per place
+const CLAIMS = ["Countries where more people use the internet have fewer children.", "US states with more college graduates have more expensive homes.", "African countries have younger populations than the rest of the world."];
+function showSources(list, what) {
+  const box = $("sources"); box.textContent = ""; box.hidden = !list; if (!list) return;
+  const ul = el("ul");
+  list.forEach(s => {
+    const li = el("li"), years = s.from === s.to ? s.to : `${s.from} to ${s.to}`; li.append(el("b", "", words(s.column)), `: ${s.about}, ${years}. `);
+    if (s.url) { const a = el("a", "", s.source); a.href = s.url; a.target = "_blank"; a.rel = "noopener"; li.append(a); } else li.append(s.source);
+    ul.append(li);
+  });
+  box.append(ul, el("p", "", `Each dot is one of the ${what}, large and small counted alike. What is true of places need not be true of the people in them.`));
+}
+$("world").onsubmit = async e => {
+  e.preventDefault(); if (busy) return; const s = $("worldText").value.trim() || $("worldText").placeholder;
+  if (s.length < 8) { $("worldText").focus(); return status("Write a whole sentence about countries or US states.", true); }
+  const id = ++runNo; lock(true); $("skip").hidden = true; $("notes").textContent = ""; $("answer").hidden = $("guess").hidden = true; showSources(null);
+  $("about").textContent = "Your claim, public data."; setSentence(s); $("figure").hidden = false; scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" });
+  plot.blank(); wade.climb(); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
+  const t0 = Date.now(), tick = () => status(`Gemini is looking for public numbers that could test this. ${Math.round((Date.now() - t0) / 1000)} seconds.`), clock = setInterval(tick, 500); tick();
+  let d = null;
+  try { d = await post("/api/find", { sentence: s }); } catch (x) { if (id === runNo) { status(x.message, true); wade.mood("idle", "I couldn't find that one.", 5000); } }
+  clearInterval(clock); if (id !== runNo) return; lock(false);
+  if (!d) return;
+  src = { csv: d.csv }; demo = { thing: d.thing }; thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing);
+  $("about").textContent = `${many(d.rows)} ${d.thing}, from Google Data Commons.`; run();
+};
+CLAIMS.forEach(s => { const b = el("button", "plain", s); b.type = "button"; b.onclick = () => { $("worldText").value = s; $("world").requestSubmit(); }; $("worldIdeas").append(b); });
+
 function askAbout(d) {        // any sentence, same data
   $("ask").hidden = !d; if (!d) return;
   $("askLabel").textContent = d.thing ? `Ask these ${d.thing} something else` : "Ask this data something else"; $("askText").value = "";
@@ -267,8 +296,8 @@ $("own").onsubmit = e => {
   if (s.length < 8) { $("ownSentence").focus(); return status("Write the conclusion first, as one sentence.", true); }
   if (!t) { $("ownData").focus(); return status("Add the data: paste a table, choose a CSV file, or link a Google Sheet.", true); }
   src = /^https:\/\/docs\.google\.com\//.test(t) ? { sheet: t } : { csv: t };
-  $("about").textContent = "Your sentence, your data."; $("figure").hidden = true; demo = null; thing = "rows"; askAbout(null); base = null; setSentence(s);
+  $("about").textContent = "Your sentence, your data."; $("figure").hidden = true; demo = null; thing = "rows"; askAbout(null); showSources(null); base = null; setSentence(s);
   scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); run();
 };
-fetch("/api/demos").then(r => r.json()).then(d => { demos = d.demos; choose(demos.find(x => "#" + x.key === location.hash) || demos[0]); $("run").disabled = false; })
+fetch("/api/demos").then(r => r.json()).then(d => { demos = d.demos; $("world").hidden = !d.public_data; choose(demos.find(x => "#" + x.key === location.hash) || demos[0]); $("run").disabled = false; })
   .catch(() => status("The examples did not load. Refresh the page to try again.", true));

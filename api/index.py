@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from referee import engine, gemini, weight               # noqa: E402
+from referee import engine, gemini, weight, world        # noqa: E402
 from referee.claims import Claim, of, prepare, sensible_margin   # noqa: E402
 
 DATA = ROOT / "data"
@@ -137,6 +137,10 @@ class Source(BaseModel):
 
 
 class PlanRequest(Source):
+    sentence: str = Field(min_length=8, max_length=300)
+
+
+class FindRequest(BaseModel):
     sentence: str = Field(min_length=8, max_length=300)
 
 
@@ -269,7 +273,7 @@ def _busy(exc: Exception) -> HTTPException:
 @app.get("/api/health")
 def health():
     return {"ok": True, "model": gemini.MODEL, "decision_model": gemini.DECISION,
-            "key_present": bool(os.environ.get("GEMINI_API_KEY"))}
+            "key_present": bool(os.environ.get("GEMINI_API_KEY")), "public_data": bool(world.key())}
 
 
 @app.get("/api/demos")
@@ -281,7 +285,34 @@ def demos():
         w, c = _ready(pd.read_csv(DATA / d["file"]), Claim(**d["claim"]))
         out.append({k: d.get(k) for k in ("key", "sentence", "about", "real", "thing", "ask")}
                    | {"kind": c.kind, "plot": engine.base_plot(w, c), "base": of(w, c).as_dict()})
-    return {"demos": out}
+    return {"demos": out, "public_data": bool(world.key())}
+
+
+_found: dict[str, dict[str, Any]] = {}
+
+
+@app.post("/api/find")
+def find(req: FindRequest, request: Request):
+    """No table of their own: look for public numbers that could test the claim."""
+    sentence = " ".join(req.sentence.split())
+    if not world.key():
+        raise HTTPException(503, "Looking up public data is not switched on here. You can still paste your own table.")
+    spot = sentence.lower()
+    if spot not in _found:
+        _brake(request)
+        try:
+            got = world.find(sentence)
+        except world.NotFound as exc:
+            raise HTTPException(422, str(exc)) from None
+        except world.Unreachable as exc:
+            print(f"data commons: {exc}", file=sys.stderr)
+            raise HTTPException(502, f"{exc} just now. Wait a few seconds, then try again.") from None
+        except Exception as exc:                      # noqa: BLE001 - never a blank page
+            raise _busy(exc) from None
+        if len(_found) > 100:
+            _found.clear()
+        _found[spot] = got
+    return _found[spot]
 
 
 @app.post("/api/plan")
@@ -358,6 +389,8 @@ def weigh(req: WeighRequest, request: Request):
     d = weight.weigh(w, c, engine.sample_rows(w))
     gone = d.pop("gone", None)
     d["note"], d["tell"] = weight.say(d, c), None
+    if gone and "place" in w.columns:      # their own table, told back to them: which places these are
+        d["places"] = [str(p) for p in w["place"].iloc[gone[:12]]]
     if gone and len(gone) >= 5:          # the average of one or two rows would be the rows themselves
         mask, avgs = w.index.isin(gone), []
         if c.outcome_yes:

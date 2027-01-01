@@ -87,6 +87,14 @@ footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 .ask input{flex:1;min-width:0;border:1px solid #98a4ae;border-radius:3px;padding:11px 12px;background:#fff}
 .ideas{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:10px}
 
+.world{border-top:1px solid var(--rule);margin-top:40px;padding-top:22px}
+.world .hint{margin-top:10px}
+.sources{margin-top:16px;max-width:720px;font-size:15.500px;color:var(--graphite)}
+.sources li{list-style:none;padding:3px 0}
+.sources b{color:var(--ink)}
+.sources a{color:inherit}
+.sources p{margin-top:6px}
+
 /* the guess */
 .guess{margin-bottom:26px}
 .proof .guess{background:#f2f5f7;border-radius:3px;padding:18px 18px 20px}

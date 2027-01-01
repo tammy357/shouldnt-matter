@@ -21,6 +21,9 @@ class Plot {
     this.now = this.copy(this.home); this.stand = 0.8; this.axis = this.dom; this.labels = null; this.draw();
   }
 
+  // nothing to show yet: the line stays, so the heron has somewhere to stand
+  blank() { if (!this.p) return; this.token++; this.p = { ...this.p, xlabel: "", ylabel: "", groups: this.p.groups && ["", ""] }; this.now.dots = []; this.axis = null; this.draw(); }
+
   domain(pts) {
     if (this.p.binary) return { y: [-0.16, 1.16], x: this.diff ? [-0.5, 1.5] : this.span(pts, 0) };
     const ys = pts.filter(Boolean).map(q => q[1]), xs = pts.filter(Boolean).map(q => q[0]);

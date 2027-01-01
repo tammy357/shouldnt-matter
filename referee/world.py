@@ -1,0 +1,233 @@
+"""No data? Find some.
+
+Google Data Commons holds public statistics about places. This turns "Countries
+where more people use the internet have fewer children" into a table, with one
+row per country:
+
+  Gemini   says what to look up, then picks the series that truly measure it
+  Google   searches its catalogue and returns the numbers
+  code     chooses one source per column, drops stale years, joins the table
+
+Gemini can only pick a series that the catalogue returned, and it never types a
+number. After this the table is treated like any other.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from collections import Counter
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from . import gemini
+
+PLACES = {"countries": ("Earth", "Country"), "us_states": ("country/USA", "State")}
+LOOK_AT = 5              # catalogue entries considered per measure
+STALE = 12               # years older than the newest before a value is dropped
+FEWEST = 20
+MOST_BYTES = 30_000_000
+REGIONS = {
+    "Northeast": "09 23 25 33 34 36 42 44 50", "Midwest": "17 18 19 20 26 27 29 31 38 39 46 55",
+    "South": "01 05 10 11 12 13 21 22 24 28 37 40 45 47 48 51 54", "West": "02 04 06 08 15 16 30 32 35 41 49 53 56"}
+REGION = {f"geoId/{code}": name for name, codes in REGIONS.items() for code in codes.split()}
+
+
+class NotFound(ValueError):
+    """Nothing suitable. The message is written for the person who asked."""
+
+
+class Unreachable(RuntimeError):
+    pass
+
+
+def key() -> str:
+    return (os.environ.get("DATA_COMMONS") or os.environ.get("DC_API_KEY") or "").strip()
+
+
+def _call(path: str, body: dict[str, Any]) -> dict[str, Any]:
+    base = os.environ.get("DATA_COMMONS_URL", "https://api.datacommons.org/v2")
+    req = urllib.request.Request(f"{base}/{path}", data=json.dumps(body).encode(), method="POST",
+                                 headers={"X-API-Key": key(), "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            raw = r.read(MOST_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise Unreachable(f"Data Commons answered {exc.code}") from None     # never the request, which holds the key
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise Unreachable("Data Commons did not answer") from None
+    if len(raw) > MOST_BYTES:
+        raise Unreachable("Data Commons sent more than this can hold")
+    return json.loads(raw)
+
+
+# ------------------------------------------------------------- what to look up
+
+MEASURE = {"type": "object", "required": ["label", "search"], "properties": {
+    "label": {"type": "string", "description": "two to four plain lower case words"},
+    "search": {"type": "string", "description": "how a statistics office would name it, for example 'percent of population using the internet'"}}}
+WANTED = {"type": "object", "required": ["problem", "where", "measures", "also"], "properties": {
+    "problem": {"type": "string", "description": "empty if statistics about places could test this sentence, otherwise one plain sentence saying why not"},
+    "where": {"type": "string", "enum": list(PLACES)},
+    "measures": {"type": "array", "minItems": 1, "maxItems": 2, "items": MEASURE},
+    "also": {"type": "array", "minItems": 0, "maxItems": 2, "items": MEASURE}}}
+WANTED_SYSTEM = """\
+Someone has made a claim about the world. You decide which public statistics
+would test it, with one row per country, or one row per US state.
+
+where: countries, unless the sentence is about places inside the United States.
+measures: the one or two things the sentence is about. One is enough when it
+compares regions ("African countries have younger populations"), because every
+table comes with a region column.
+also: up to two other things that could drive both sides, such as income per
+person, so the claim can be tested among similar places.
+
+Ask for rates, percentages, medians or amounts per person. Big places have more
+of everything, so totals mislead. Set problem when the claim is about named
+people, single events, opinions, or the future, or when it needs facts about
+individuals that statistics about places cannot give.
+"""
+PICKED = {"type": "object", "required": ["picks"], "properties": {"picks": {"type": "array", "items": {
+    "type": "object", "required": ["label", "id"], "properties": {
+        "label": {"type": "string", "description": "the label, copied exactly"},
+        "id": {"type": "string", "description": "the id of the series that measures it, or empty if none really does"}}}}}}
+PICKED_SYSTEM = """\
+For each thing wanted, choose the one series from its own list that measures it.
+Prefer a rate, percentage, median or amount per person over a total, a series
+about everyone over one about a subgroup, more places over fewer, and newer over
+older. Leave id empty when nothing in the list truly measures it. A near miss is
+worse than nothing, because people will believe the result.
+"""
+
+
+def _search(measures: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
+    got = _call("resolve", {"nodes": [m["search"] for m in measures], "resolver": "indicator"})
+    found = {e.get("node"): e.get("candidates") or [] for e in got.get("entities") or []}
+    out = {}
+    for m in measures:
+        rows = [{"id": c["dcid"], "about": str((c.get("metadata") or {}).get("sentence") or c["dcid"])[:200]}
+                for c in found.get(m["search"], [])
+                if c.get("dcid") and "Topic" not in (c.get("typeOf") or [])]
+        out[m["label"]] = rows[:LOOK_AT]
+    return out
+
+
+def _year(date: Any) -> int:
+    hit = re.match(r"(\d{4})", str(date))
+    return int(hit[1]) if hit else 0
+
+
+def _numbers(ids: list[str], where: str) -> dict[str, dict[str, Any]]:
+    """The latest value of each series in every place, from one source per
+    series: whichever covers the most places."""
+    top, kind = PLACES[where]
+    got = _call("observation", {"date": "LATEST", "variable": {"dcids": ids}, "select": ["date", "value", "entity", "variable", "facet"],
+                                "entity": {"expression": f"{top}<-containedInPlace+{{typeOf:{kind}}}"}})
+    facets, out = got.get("facets") or {}, {}
+    for sv, block in (got.get("byVariable") or {}).items():
+        by: dict[str, dict[str, tuple[int, float]]] = {}
+        for place, e in (block.get("byEntity") or {}).items():
+            for f in e.get("orderedFacets") or []:
+                for o in (f.get("observations") or [])[-1:]:
+                    if isinstance(o.get("value"), (int, float)) and np.isfinite(o["value"]):
+                        by.setdefault(f["facetId"], {})[place] = (_year(o.get("date")), float(o["value"]))
+        best = None
+        for fid, vals in by.items():
+            newest = max(y for y, _ in vals.values())
+            fresh = {p: v for p, (y, v) in vals.items() if y >= newest - STALE}
+            years = [y for y, _ in vals.values() if y >= newest - STALE]
+            rank = (len(fresh), newest)
+            if best is None or rank > best["rank"]:
+                info = facets.get(fid) or {}
+                best = {"rank": rank, "values": fresh, "from": min(years), "to": newest, "unit": str(info.get("unit") or ""),
+                        "source": str(info.get("importName") or "Data Commons"), "url": str(info.get("provenanceUrl") or "")}
+        if best:
+            out[sv] = best
+    return out
+
+
+def _names(places: list[str], where: str) -> tuple[dict[str, str], dict[str, str]]:
+    got = _call("node", {"nodes": places, "property": "->[name, containedInPlace]"}).get("data") or {}
+    name, region = {}, {}
+    for p in places:
+        arcs = (got.get(p) or {}).get("arcs") or {}
+        called = (arcs.get("name") or {}).get("nodes") or []
+        name[p] = str(called[0].get("value") or p) if called else p
+        if where == "us_states":
+            region[p] = REGION.get(p, "")
+        else:
+            inside = (arcs.get("containedInPlace") or {}).get("nodes") or []
+            region[p] = next((str(n.get("name") or n.get("dcid")) for n in inside if "Continent" in (n.get("types") or [])), "")
+    return name, region
+
+
+def _column(label: str, taken: list[str]) -> str:
+    c = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")[:40] or "measure"
+    return c if c not in taken and c not in ("place", "region") else f"{c}_2"
+
+
+def find(sentence: str) -> dict[str, Any]:
+    want, _ = gemini._ask(WANTED_SYSTEM, f"THE SENTENCE\n{sentence}", WANTED, "low")
+    if str(want.get("problem") or "").strip():
+        raise NotFound(str(want["problem"]).strip()[:300])
+    where = want["where"] if want.get("where") in PLACES else "countries"
+    main, seen = [], set()
+    extra = []
+    for group, rows in ((main, want.get("measures") or []), (extra, want.get("also") or [])):
+        for m in rows[:2]:
+            if m["label"] not in seen:
+                seen.add(m["label"])
+                group.append(m)
+    if not main:
+        raise NotFound("I could not tell what to look up for that sentence.")
+
+    listed = _search(main + extra)
+    ids = sorted({c["id"] for rows in listed.values() for c in rows})
+    have = _numbers(ids, where) if ids else {}
+    text, allowed = [], {}
+    for m in main + extra:
+        rows = [c for c in listed[m["label"]] if c["id"] in have and len(have[c["id"]]["values"]) >= FEWEST]
+        allowed[m["label"]] = {c["id"]: c for c in rows}
+        text.append(f"{m['label']} ({m['search']})")
+        for c in rows:
+            h = have[c["id"]]
+            text.append(f"- id {c['id']}: {c['about']}" + (f", in {h['unit']}" if h["unit"] else "")
+                        + f". {len(h['values'])} places, {h['from']} to {h['to']}")
+        if not rows:
+            text.append("- nothing found")
+    picks, _ = gemini._ask(PICKED_SYSTEM, f"THE SENTENCE\n{sentence}\n\n" + "\n".join(text), PICKED, "low")
+    chosen = {p["label"]: p["id"] for p in picks.get("picks") or [] if p.get("id") in allowed.get(p.get("label"), {})}
+    missing = [m["label"] for m in main if m["label"] not in chosen]
+    if missing:
+        raise NotFound(f"I could not find public numbers for {' or '.join(missing)} across "
+                       f"{'US states' if where == 'us_states' else 'countries'}. Try saying it another way.")
+    if len({chosen[m["label"]] for m in main}) < len(main):
+        raise NotFound("Both halves of that sentence led to the same numbers, so there is nothing to compare.")
+
+    kept = [m for m in main + extra if m["label"] in chosen]
+    places = sorted(set.intersection(*(set(have[chosen[m["label"]]]["values"]) for m in main)))
+    if len(places) < FEWEST:
+        raise NotFound(f"Only {len(places)} places have all the numbers that sentence needs, which is too few to test.")
+    name, region = _names(places, where)
+    df = pd.DataFrame({"place": [name[p] for p in places], "region": [region[p] or "other" for p in places]})
+    sources, used = [], set()
+    for m in kept:
+        sv = chosen[m["label"]]
+        if sv in used:
+            continue
+        used.add(sv)
+        h, col = have[sv], _column(m["label"], list(df.columns))
+        df[col] = [float(f"{h['values'][p]:.5g}") if p in h["values"] else np.nan for p in places]
+        if m in extra and df[col].notna().sum() >= FEWEST and df[col].nunique() >= 9:
+            # a third thing becomes three bands, so like can be compared with like
+            df[f"{col}_band"] = pd.qcut(df[col].rank(method="first"), 3, labels=["lowest third", "middle third", "highest third"]).astype(object)
+        sources.append({"column": col, "about": allowed[m["label"]][sv]["about"], "source": h["source"],
+                        "url": h["url"] if h["url"].startswith("https://") or h["url"].startswith("http://") else "",
+                        "from": h["from"], "to": h["to"], "id": sv, "main": m in main})
+    if Counter(df["region"])["other"] == len(df):
+        df = df.drop(columns="region")
+    return {"csv": df.to_csv(index=False), "sources": sources, "thing": "US states" if where == "us_states" else "countries", "rows": len(df)}

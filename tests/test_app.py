@@ -18,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from referee import engine, gemini, recipes, weight     # noqa: E402
+from referee import engine, gemini, recipes, weight, world  # noqa: E402
 from referee.claims import Claim, measure, of, prepare, sensible_margin  # noqa: E402
 
 DEMOS = {d["key"]: d for d in json.loads((ROOT / "data/demos.json").read_text())["demos"]}
@@ -408,3 +408,84 @@ def test_nothing_needed_to_deploy_is_missing():
     need = (ROOT / "requirements.txt").read_text()
     assert all(k in need for k in ("fastapi", "pandas", "numpy", "scipy", "pydantic", "google-genai"))
     assert "rewrites" in json.loads((ROOT / "vercel.json").read_text())
+
+
+# ---- public data, against answers shaped like the ones in Google's docs
+
+def _commons(path, body):
+    r = np.random.default_rng(5)
+    if path == "resolve":
+        assert body["resolver"] == "indicator"
+        made = {"internet": ["Net_Percent", "Net_Old"], "births": ["Births_Rate"], "income": ["Income_Each"]}
+        return {"entities": [{"node": n, "candidates": [{"dcid": d, "metadata": {"score": 0.9, "sentence": f"about {d}"},
+                "typeOf": ["StatisticalVariable"]} for d in made.get(n, [])] + [{"dcid": "dc/topic/X", "typeOf": ["Topic"]}]} for n in body["nodes"]]}
+    if path == "observation":
+        assert body["entity"]["expression"] == "Earth<-containedInPlace+{typeOf:Country}" and body["date"] == "LATEST"
+        by = {}
+        for sv in body["variable"]["dcids"]:
+            by[sv] = {"byEntity": {f"country/{i:03d}": {"orderedFacets": [
+                {"facetId": "9", "observations": [{"date": "2024", "value": 1.0}]} if i < 5 else {"facetId": "8", "observations": []},
+                {"facetId": "1", "observations": [{"date": "1990" if i == 30 else "2022-06", "value": float(i + r.normal())}]}]} for i in range(60)}}
+        return {"byVariable": by, "facets": {"1": {"importName": "WorldBank", "provenanceUrl": "https://data.worldbank.org", "unit": "Percent"}, "9": {"importName": "Small"}}}
+    return {"data": {p: {"arcs": {"name": {"nodes": [{"value": f"Land {p[-3:]}"}]}, "containedInPlace": {"nodes": [
+        {"dcid": "Earth", "name": "World", "types": ["Place"]}, {"dcid": "asia", "name": "Asia", "types": ["Continent"]}]}}} for p in body["nodes"]}}
+
+
+def _asks(problem="", pick="Net_Percent"):
+    def ask(system, prompt, schema, think):
+        if "where" in schema["properties"]:
+            return {"problem": problem, "where": "countries", "measures": [{"label": "internet use", "search": "internet"},
+                    {"label": "births", "search": "births"}], "also": [{"label": "income", "search": "income"}]}, "m"
+        return {"picks": [{"label": "internet use", "id": pick}, {"label": "births", "id": "Births_Rate"}, {"label": "income", "id": "Income_Each"}]}, "m"
+    return ask
+
+
+def test_a_claim_about_the_world_becomes_a_table(app, monkeypatch):
+    monkeypatch.setenv("DATA_COMMONS", "k")
+    monkeypatch.setattr(world, "_call", _commons)
+    monkeypatch.setattr(world.gemini, "_ask", _asks())
+    d = app.post("/api/find", json={"sentence": "Countries with more internet have fewer births."}).json()
+    t = pd.read_csv(__import__("io").StringIO(d["csv"]))
+    assert list(t.columns) == ["place", "region", "internet_use", "births", "income", "income_band"]
+    assert len(t) == 59 and "Land 030" not in set(t.place) and set(t.region) == {"Asia"}      # the 1990 value was too old
+    assert {s["source"] for s in d["sources"]} == {"WorldBank"}                                # the source with most places wins
+    assert t.income_band.nunique() == 3 and app.get("/api/demos").json()["public_data"]
+
+
+def test_gemini_cannot_pick_a_series_the_catalogue_did_not_return(monkeypatch):
+    monkeypatch.setattr(world, "_call", _commons)
+    monkeypatch.setattr(world.gemini, "_ask", _asks(pick="Made_Up"))
+    with pytest.raises(world.NotFound, match="internet use"):
+        world.find("Countries with more internet have fewer births.")
+
+
+def test_claims_public_data_cannot_test_get_a_plain_answer(app, monkeypatch):
+    monkeypatch.setenv("DATA_COMMONS", "k")
+    monkeypatch.setattr(world.gemini, "_ask", _asks(problem="Statistics about places cannot say who is the best singer."))
+    r = app.post("/api/find", json={"sentence": "She is the best singer alive."})
+    assert r.status_code == 422 and "singer" in r.json()["detail"]
+    monkeypatch.delenv("DATA_COMMONS")
+    monkeypatch.delenv("DC_API_KEY", raising=False)
+    assert app.post("/api/find", json={"sentence": "Another sentence here."}).status_code == 503
+
+
+def test_the_data_key_travels_in_a_header_and_never_in_an_error(monkeypatch):
+    seen = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            seen.append((self.path, self.headers["X-API-Key"]))
+            self.send_response(403)
+            self.end_headers()
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("DATA_COMMONS", " sesame ")
+    monkeypatch.setenv("DATA_COMMONS_URL", f"http://127.0.0.1:{srv.server_port}")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    with pytest.raises(world.Unreachable) as e:
+        world._call("node", {})
+    srv.shutdown()
+    assert seen == [("/node", "sesame")] and "sesame" not in str(e.value)
