@@ -70,7 +70,8 @@ class Plot {
       const t0 = performance.now();
       const step = t => {
         if (me !== this.token) return done(false);
-        const k = ms ? Math.min(1, (t - t0) / ms) : 1, e = even ? k : k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+        const k = ms ? Math.max(0, Math.min(1, (t - t0) / ms)) : 1,   // a frame can be stamped earlier than t0
+          e = even ? k : k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
         const mix = (a, b) => a + (b - a) * e;
         this.now.dots = from.dots.map((a, i) => {
           const b = target.dots[i] || { ...a, a: 0.06 };

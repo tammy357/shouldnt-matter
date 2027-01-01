@@ -276,10 +276,16 @@ why: what went wrong, or what it survived, in everyday words.
 next: the one new thing to collect or record that would settle it. Never suggest
 a check that has already been run.
 
-(The pattern was in the raw data before the checks, so do not deny it.) When it goes
-away only once like is compared with like, say both halves plainly, in the shape
-"X overall, but not once each Y is compared with itself". Save "cannot
-establish" for when there is too little data.
+(The pattern was in the raw data before the checks, so do not deny it.) Say both
+halves plainly, and describe the check that was really run:
+- "Compare only inside the same Y": "X overall, but not among those with the same
+  Y", said naturally, such as "but not among countries with similar incomes".
+- "Give each Y one averaged value": nothing was compared with itself. Repeats from
+  one Y were being counted as if they were separate. Shape: "X across all the
+  measurements, but with one value per Y the gap could easily be luck". What would
+  settle it is more Ys, not more repeats of the same ones.
+- "Leave out each Y in turn": the pattern leans on that one Y.
+Save "cannot establish" for when there is too little data.
 If a check found one sudden jump, say there was one and when, and that there is
 no steady trend.
 
@@ -418,4 +424,4 @@ def verdict(sentence: str, findings: list[dict[str, Any]], rows: int) -> dict[st
         if last:
             raise GeminiError(f"it used numbers nobody computed: {bad}")
         ask = f"{seen}\n\nYour last answer used numbers that are not in these results: {', '.join(bad)}. Write it again without them."
-    return {"sentence": d["sentence"].strip(), "why": d["why"].strip(), "next": d["next"].strip(), "model": model}
+    return {**{k: re.sub(r"(?<=[a-z])_(?=[a-z])", " ", d[k].strip()) for k in ("sentence", "why", "next")}, "model": model}
