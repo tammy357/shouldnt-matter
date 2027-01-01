@@ -28,7 +28,7 @@ import pandas as pd
 from . import gemini
 
 PLACES = {"countries": ("Earth", "Country"), "us_states": ("country/USA", "State")}
-LOOK_AT = 7              # catalogue entries considered per measure
+LOOK_AT = 12             # catalogue entries considered per measure
 PEOPLE = "Count_Person"
 ALREADY_A_RATE = re.compile(r"^(Percent|Median|Mean|Average)_|PerCapita|AsFractionOf|AsAFractionOf")
 STALE = 12               # years older than the newest before a value is dropped
@@ -268,9 +268,10 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
         have[sv] = {**have[sv], "values": kept}
     missing = [m["label"] for m in main if m["label"] not in chosen]
     if missing:
+        near = [c["about"] for label in missing for c in allowed[label].values()][:2]
         raise NotMeasured(f"I could not find public numbers for {' or '.join(missing)} across "
-                       f"{'US states' if where == 'us_states' else 'countries'}. The catalogue offered {len(ids)} series and "
-                       f"{sum(len(a) for a in allowed.values())} had enough places. Try saying it another way.",
+                       f"{'US states' if where == 'us_states' else 'countries'}. "
+                          + (f"The nearest it holds: {'; '.join(near)}. " if near else "") + "Try saying it another way.",
                           [f"- {m['label']} ({m['search']})" for m in main if m["label"] in missing])
     if len({chosen[m["label"]] for m in main}) < len(main):
         raise NotFound("Both halves of that sentence led to the same numbers, so there is nothing to compare.")

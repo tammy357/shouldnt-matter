@@ -248,7 +248,7 @@ function choose(d) {
   demos.filter(x => x.key !== d.key).forEach(x => { const li = el("li"), b = el("button", "plain", x.sentence); b.type = "button"; b.onclick = () => { choose(x); scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" }); }; li.append(b, el("span", "", " " + x.about + ".")); ul.append(li); });
 }
 // ---- no data of their own: public numbers, one row per place
-const CLAIMS = ["People live longer in countries that emit more carbon dioxide per person.", "Countries where more people use the internet have fewer children.", "US states with more college graduates have more expensive homes.", "African countries have younger populations than the rest of the world."];
+const CLAIMS = ["People live longer in countries that emit more carbon dioxide per person.", "Countries where more people use the internet have fewer children.", "US states with more college graduates have more expensive homes.", "People in Europe live longer than people on other continents."];
 function showSources(list, what) {
   const box = $("sources"); box.textContent = ""; box.hidden = !list; if (!list) return;
   const ul = el("ul");
