@@ -34,6 +34,28 @@ DEMOS = {d["key"]: d for d in json.loads((DATA / "demos.json").read_text())["dem
 
 app = FastAPI(title="Shouldn't Matter", docs_url=None, redoc_url=None, openapi_url=None)
 
+
+class VercelPath:
+    """Vercel hands the function the rewritten path, so a visitor asking for
+    /web/style.css arrives as /api/index/web/style.css. Put their own path
+    back before anything is routed. Harmless when running locally."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            here = scope.get("path", "")
+            for prefix in ("/api/index.py", "/api/index"):
+                if here == prefix or here.startswith(prefix + "/"):
+                    scope = dict(scope, path=here[len(prefix):] or "/")
+                    scope.pop("raw_path", None)
+                    break
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(VercelPath)
+
 # A public page on a personal key needs a brake. These counts live in memory, so
 # they apply per running server: a brake on loops and refreshes, not a wall.
 PER_MINUTE = int(os.environ.get("LIMIT_PER_MINUTE", "6"))

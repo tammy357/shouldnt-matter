@@ -238,6 +238,16 @@ def test_the_examples_and_the_page_load(app):
     assert app.get("/").status_code == 200 and app.get("/web/app.js").status_code == 200
 
 
+def test_the_page_is_reachable_the_way_vercel_delivers_it(app):
+    """Vercel rewrites every path onto the function. Both forms must work."""
+    for path in ("/", "/api/index", "/api/index/"):
+        assert app.get(path).status_code == 200
+    for path in ("/web/app.js", "/api/index/web/app.js"):
+        assert app.get(path).status_code == 200
+    assert app.get("/api/index/api/health").json()["ok"]
+    assert app.get("/nonsense").status_code == 404
+
+
 def test_nothing_needed_to_deploy_is_missing():
     need = (ROOT / "requirements.txt").read_text()
     assert all(k in need for k in ("fastapi", "pandas", "numpy", "scipy", "pydantic", "google-genai"))
