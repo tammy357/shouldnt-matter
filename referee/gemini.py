@@ -330,6 +330,11 @@ def who(sentence: str, said: str, facts: list[dict[str, Any]], averages: list[st
     bad = invented_numbers(d["sentence"], seen)
     if bad:
         raise GeminiError(f"it used numbers nobody computed: {bad}")
+    if facts:                       # right numbers can still be joined up wrongly
+        f = facts[0]
+        what = f"{f['here']} of the {round(f['here'] / f['share'])} rows taken away have {str(f['column']).replace('_', ' ')} {f['level']}"
+        if says(d["sentence"], [what]):
+            return f"{what}, against {f['usual']:.0%} of the whole table."
     return d["sentence"].strip()
 
 
@@ -439,8 +444,6 @@ def verdict(sentence: str, findings: list[dict[str, Any]], rows: int, facts: lis
     """The sentence the data does support. Any number code did not produce
     means the whole answer is thrown away."""
     seen = f"The sentence: {sentence}\nRows of data: {rows}\n\n{_results(findings)}"
-    if facts:
-        seen += "\n\nTRUE, WORKED OUT BY CODE. A reader of your sentence must learn all of this, but do not copy these stiff lines. Say it the way the person would, reusing the words of their own sentence, in at most 26 words\n" + "\n".join(f"- {f}" for f in facts)
     ask = seen
     for last in (False, True):
         d, model = _ask(VERDICT_SYSTEM, ask, VERDICT, "low")
@@ -456,5 +459,6 @@ def verdict(sentence: str, findings: list[dict[str, Any]], rows: int, facts: lis
             d["sentence"] = " ".join(facts or [])
             break
         ask = seen + (f"\n\nYour last answer used numbers that are not in these results: {', '.join(bad)}. Write it again without them." if bad else
-                      f"\n\nYour last sentence was: {d['sentence']}\nA reader could not learn this from it: {' '.join(lost)} Write it again.")
+                      f"\n\nYour last sentence was: {d['sentence']}\nA reader could not learn this from it: {' '.join(lost)} Write it again so they can. Do not copy that stiff wording: "
+                      "say it the way the person would, reusing the words of their own sentence, in at most 26 words.")
     return {**{k: re.sub(r"(?<=[a-z])_(?=[a-z])", " ", d[k].strip()) for k in ("sentence", "why", "next")}, "model": model}
