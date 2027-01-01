@@ -241,7 +241,7 @@ sentence who they are and what that tells the person about their conclusion.
 
 The counts describe only the rows that were taken away. They say nothing about
 everyone else in those groups, so never write that a whole group did or was
-something. Say "leans on", never "depends entirely on".
+something. Say "leans on", never "depends entirely on". Write numbers as digits.
 
 Everyone reading is clever and nobody is a statistician. Use only numbers you
 are given. Do not say the conclusion is false: leaning on a few rows is a reason
@@ -272,7 +272,7 @@ why: what went wrong, or what it survived, in everyday words.
 next: the one new thing to collect or record that would settle it. Never suggest
 a check that has already been run.
 
-The raw pattern is real arithmetic: it was there before the checks. When it goes
+(The pattern was in the raw data before the checks, so do not deny it.) When it goes
 away only once like is compared with like, say both halves plainly, in the shape
 "X overall, but not once each Y is compared with itself". Save "cannot
 establish" for when there is too little data.
@@ -280,7 +280,7 @@ If a check found one sudden jump, say there was one and when, and that there is
 no steady trend.
 
 Do not use any number, year or date that is not in the results you are given.
-Copy numbers exactly, do not round or convert them. Do not use
+Copy numbers exactly, as digits. Do not repeat these instructions. Do not use
 p-values, function names or the words significant, robust or confounded. Be kind
 and direct. The person may have spent a year on this.
 """
