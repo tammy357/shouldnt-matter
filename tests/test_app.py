@@ -300,13 +300,11 @@ def app(monkeypatch):
     from fastapi.testclient import TestClient
     import api.index as index
     index._recent.clear()
-    kept = dict(index._tapes)
     index._tapes.clear()                     # most tests are about live runs
     client = TestClient(index.app)
     client.calls, client.index = calls, index
-    client.kept = kept
     yield client
-    index._tapes.update(kept)
+    index._tapes.clear()
     srv.shutdown()
 
 
@@ -692,9 +690,10 @@ def test_a_saved_run_steps_in_when_google_is_busy(app, monkeypatch):
 
 def test_every_saved_run_in_the_repo_still_plays(app, monkeypatch):
     """The engine may change after a tape was made. Its words must still fit."""
-    assert len(app.kept) >= 6
-    app.index._tapes.update(app.kept)
-    for (demo, sentence), t in app.kept.items():
+    kept = {(t["demo"], t["sentence"]): t for t in json.loads((ROOT / "data/recorded.json").read_text())}
+    assert {k for k, _ in kept} == {k for k, d in DEMOS.items() if not d.get("hidden")}
+    app.index._tapes.update(kept)
+    for (demo, sentence), t in kept.items():
         app.index._small.clear()
         d = app.post("/api/plan", json={"demo": demo, "sentence": sentence, "saved": True}).json()
         fails = [f for f in d["findings"] if f["verdict"] in app.index.engine.FAILS and f["name"] != "cause"]
