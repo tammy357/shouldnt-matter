@@ -6,6 +6,8 @@ Live app: **https://shouldnt-matter.vercel.app** · Demo video: _add link_
 
 "Penguins with longer bills have shallower bills." It is true of 342 real penguins, and it passes the usual test easily. Press one button. Gemini notices that the three species have very different bills. Code compares each species only with itself. The dots slide together, the line flips, and *have shallower bills* is crossed out. In its place: within each species, longer bills are **deeper**.
 
+Before the checks run there is a game. Wade the heron stands on the trend line. How few of the 342 penguins would you have to take away to make him fall off? You guess, then the dots that matter most leave one by one until the line lies flat and he tumbles. It takes at most 62, and 55 of those are Adelie penguins. Sixty-two penguins taken away at random never did it in 1,000 tries.
+
 Real conclusions go wrong like this all the time, and the usual test cannot see it, because nobody asked what ought not to matter.
 
 ## Who decides what
@@ -13,18 +15,40 @@ Real conclusions go wrong like this all the time, and the usual test cannot see 
 | | |
 |---|---|
 | **Gemini (blue on the page)** | reads the sentence, finds the columns, invents the checks, judges which words still stand, writes the truer sentence |
-| **Code (red on the page)** | runs every check, decides pass or fail, and decides whether the check itself was fair |
+| **Code (red on the page)** | runs every check, decides pass or fail, decides whether the check itself was fair, and finds the fewest rows holding the pattern up |
 
 Gemini never returns a verdict. Code never guesses.
 
 ## How a run works
 
-1. **Read and invent.** Gemini Helium gets the sentence and a summary of the table: column names, ranges, averages and how columns nest. Never a row. It maps the sentence to columns and proposes three to five checks.
-2. **Compose, not pick.** A check is one to three small steps from nine safe ones (average per mouse, compare within a species, leave out each plate, undo rounding...). Gemini combines them, so it can invent a check nobody listed, while code can still validate, run and describe every step. Gemini never writes code that runs here.
-3. **Sit the exam.** Before a check may count against anyone it is tested on data with a known answer. We plant a strong real effect in a copy of the table; a check that loses it is set aside as too blunt. A check that removes rows must also do more damage than removing the same number at random.
+1. **Read and invent.** Gemini gets the sentence and a summary of the table: column names, ranges, averages and how columns nest. Never a row. It maps the sentence to columns and proposes three to five checks.
+2. **Compose, not pick.** A check is one to three small steps from twelve safe ones (average per mouse, compare within a species, leave out each plate, undo rounding, look for one sudden jump...). Gemini combines them, so it can invent a check nobody listed, while code can still validate, run and describe every step. Gemini never writes code that runs here.
+3. **Sit the exam.** Before a check may count against anyone it is tested on data with a known answer. We plant a strong real effect in a copy of the table; a check that loses it is set aside as too blunt. A check that removes rows must also do more damage than removing the same number at random. A check that says a trend is really one jump must show that a steady trend of the same size would rarely look that way.
 4. **Ask again.** Gemini sees what broke and may propose up to two follow-ups.
 5. **Strike the words.** Gemini Decision 2 answers one yes-or-no question per phrase, all in one pass. It is only asked about checks code has already failed, so no word can be struck when nothing broke.
-6. **Say what is true.** Gemini Helium writes the strongest sentence the data does support. If it contains a number code did not compute, the answer is thrown away.
+6. **Say what is true.** Gemini writes the strongest sentence the data does support. If it contains a number code did not compute, the answer is thrown away.
+
+## What you can ask
+
+| Sentence | What code tests | The classic way it goes wrong |
+|---|---|---|
+| "Treated mice score higher" | difference between two averages | repeats counted as separate animals |
+| "Men were more likely to be admitted" | difference between two percentages | women applied to the harder departments |
+| "Gentoo penguins have the longest flippers of all" | the group against whichever comes second | |
+| "Longer bills are shallower" | trend between two measurements | the pattern flips inside each species |
+| "The Nile has been steadily shrinking" | trend over time | one sudden drop, told as a steady fall |
+| "These two species weigh the same" | equivalence: is the whole plausible gap too small to matter? | females differ one way, males the other |
+| "Growing heavier **makes** flippers longer" | cause words fall unless somebody assigned the groups | |
+
+You can ask your own question of any built-in table, paste a CSV, or link a Google Sheet.
+
+## The fewest rows
+
+The question is [Broderick, Giordano and Meager's](https://arxiv.org/abs/2011.14999): can dropping a little data change the conclusion? For two averages the answer here is exact. For a trend it is the smallest set two searches could find, so the page says "at most" ([Freund and Hopkins](https://arxiv.org/abs/2307.16315) show why that matters).
+
+Checked against trying every possible set of rows on 600 small made-up tables: the same answer in 300 of 300 for two averages, and 290 of 300 for trends. In the other ten it asked for one row more, or said no set below half the data would do it. It never claimed too few. Reproduce it with `python trial/weight_trial.py`.
+
+Leaning on a few rows is a reason to look at them, not proof of a mistake, so it never strikes out a word.
 
 ## Does the exam matter?
 
@@ -43,9 +67,9 @@ Reproduce it with `python trial/exam_trial.py`. This measures the half that deci
 
 ## Google tools used
 
-- **Gemini Helium** through the Interactions API, with structured output and a low thinking level, for steps 1, 4 and 6
+- **Gemini through the Interactions API**, with structured output and a low thinking level, for steps 1, 4 and 6 and for saying who the load-bearing rows are. The app tries a list of models in order, starting with Gemini 3.5 Flash-Lite because it answers fastest, and remembers which one replied
 - **Gemini Decision 2** through the Decisions API, for step 5
-- **Gemini 3.5 Flash-Lite** as fallback
+- **Gemini 3.8 Flash TTS** for Wade's voice, if you ask him to read the verdict. If it is busy, the browser's own voice is used
 - **Google Sheets**: paste a link to any shared Sheet as your data
 
 ## Run it
@@ -59,19 +83,19 @@ export GEMINI_API_KEY=...            # stays on the server
 
 Open http://127.0.0.1:8000. Tests need no key: `pip install pytest httpx`, then `python -m pytest tests`.
 
-To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Optional: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GEMINI_DECISION_MODEL`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
+To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Optional: `GEMINI_MODELS` (comma separated, tried in order), `GEMINI_TIMEOUT_MS`, `GEMINI_DECISION_MODEL`, `GEMINI_VOICE`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
 
 ## What it does not do
 
-It tests two kinds of sentence: one group is higher than another, and two things rise or fall together. It cannot see a problem that left no trace in the table. "It stands" means nothing we tried could break it, not that it is true. It does not give medical advice. Please don't paste personal or confidential data.
+It tests one sentence about one table at a time. Claims about several things at once, predictions and survival times are not covered. It cannot see a problem that left no trace in the table. "It stands" means nothing we tried could break it, not that it is true. It does not give medical advice. Please don't paste personal or confidential data.
 
 ## Related work and disclosures
 
-Using an AI agent to try to falsify a hypothesis is not new: see [POPPER](https://arxiv.org/abs/2502.09858) (Huang et al., 2025). What we have not seen elsewhere is an exam each invented check must pass before it may accuse the data, and a verdict that lands on the words of the sentence.
+Using an AI agent to try to falsify a hypothesis is not new: see [POPPER](https://arxiv.org/abs/2502.09858) (Huang et al., 2025). Nor is finding the few rows a result depends on: see [zaminfluence](https://github.com/rgiordan/zaminfluence), an R package for statisticians. Guessing before seeing the data has been shown to help people understand it ([Kim, Reinecke and Hullman, 2017](https://idl.cs.washington.edu/files/2017-ExplainingTheGap-CHI.pdf)). We searched papers, GitHub and past hackathon entries and did not find these brought together: a plain sentence as the input, a guess before the reveal, an exam each invented check must pass before it may accuse the data, and a verdict that lands on the words of the sentence.
 
 - The idea grew out of the author's earlier preprint on machine-learned transition states, where mirror-image errors passed the standard metrics. The code here is new and was written during the hackathon. No file was carried over.
 - Claude was used as an AI coding assistant. At runtime the app calls only Google's Gemini API.
-- Libraries: FastAPI, uvicorn, pandas, NumPy, SciPy, pydantic, google-genai. Fonts: Besley and Atkinson Hyperlegible (SIL Open Font License). No starter template.
-- `penguins.csv` is real data from Gorman, Williams and Fraser (2014), published as [palmerpenguins](https://allisonhorst.github.io/palmerpenguins/) under CC0. The three `demo_` files are made up, each with a known fault.
+- Libraries: FastAPI, uvicorn, pandas, NumPy, SciPy, pydantic, google-genai. Fonts: Besley and Atkinson Hyperlegible (SIL Open Font License). No starter template. Wade is an original character, drawn in code for this project.
+- `penguins.csv` is real data from Gorman, Williams and Fraser (2014), published as [palmerpenguins](https://allisonhorst.github.io/palmerpenguins/) under CC0. `berkeley.csv` is rebuilt, one row per application, from the counts published by Bickel, Hammel and O'Connell (Science, 1975) for the six largest departments. `nile.csv` is the yearly flow of the Nile at Aswan, 1871 to 1970, public domain (Cobb, Biometrika, 1978). The three `demo_` files are made up, each with a known fault.
 
 MIT licence.

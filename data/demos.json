@@ -1,5 +1,5 @@
 {
-  "note": "penguins.csv is real: collected by Dr Kristen Gorman and the Palmer Station LTER, released CC0 as palmerpenguins. The three demo_ files are synthetic and were made for this project.",
+  "note": "Real data: penguins.csv, collected by Dr Kristen Gorman and the Palmer Station LTER, released CC0 as palmerpenguins. berkeley.csv, one row per application to the six largest departments in 1973, rebuilt from the counts in Bickel, Hammel and O'Connell (Science, 1975). nile.csv, yearly flow of the Nile at Aswan 1871 to 1970 in hundred million cubic metres, public domain (Cobb, Biometrika, 1978). The demo_ files are synthetic and were made for this project.",
   "demos": [
     {
       "key": "penguins",
@@ -13,7 +13,72 @@
         "predictor": "bill_length_mm",
         "direction": -1
       },
-      "fault": "Simpson's paradox: inside every species the pattern runs the other way."
+      "fault": "Simpson's paradox: inside every species the pattern runs the other way.",
+      "thing": "penguins",
+      "ask": [
+        "Male penguins are heavier than female penguins.",
+        "Gentoo penguins have the longest flippers of all.",
+        "Growing heavier makes a penguin's flippers longer."
+      ]
+    },
+    {
+      "key": "berkeley",
+      "real": true,
+      "file": "berkeley.csv",
+      "sentence": "Men were more likely than women to be admitted.",
+      "about": "4,526 real applications to Berkeley, 1973",
+      "thing": "applications",
+      "ask": [
+        "Department A let in the largest share of applicants.",
+        "Being a man made admission more likely."
+      ],
+      "claim": {
+        "kind": "difference",
+        "outcome": "admitted",
+        "predictor": "sex",
+        "high": "men",
+        "low": "women",
+        "outcome_yes": "yes"
+      },
+      "fault": "Women applied to the departments that were hardest to get into."
+    },
+    {
+      "key": "nile",
+      "real": true,
+      "file": "nile.csv",
+      "sentence": "The Nile has been steadily shrinking for a hundred years.",
+      "about": "The river's real yearly flow at Aswan, 1871 to 1970",
+      "thing": "years",
+      "ask": [
+        "The Nile carried more water in earlier years than in later ones."
+      ],
+      "claim": {
+        "kind": "association",
+        "outcome": "flow",
+        "predictor": "year",
+        "direction": -1
+      },
+      "fault": "One drop after 1898, and no trend on either side of it."
+    },
+    {
+      "key": "same",
+      "real": true,
+      "file": "penguins.csv",
+      "sentence": "Adelie and Chinstrap penguins weigh the same.",
+      "about": "219 real penguins of two species",
+      "thing": "penguins",
+      "ask": [
+        "Adelie and Gentoo penguins have equally deep bills.",
+        "Chinstrap penguins have longer bills than Adelie penguins."
+      ],
+      "claim": {
+        "kind": "same",
+        "outcome": "body_mass_g",
+        "predictor": "species",
+        "high": "Chinstrap",
+        "low": "Adelie"
+      },
+      "fault": "Chinstrap females are heavier and Chinstrap males lighter, and the two cancel out."
     },
     {
       "key": "mice",
@@ -29,7 +94,29 @@
         "low": "control",
         "unit": "mouse_id"
       },
-      "fault": "48 wells are only 12 mice."
+      "fault": "48 wells are only 12 mice.",
+      "thing": "measurements",
+      "ask": []
+    },
+    {
+      "key": "gentoo",
+      "real": true,
+      "file": "penguins.csv",
+      "sentence": "Gentoo penguins are heavier than Ad\u00e9lie penguins.",
+      "about": "The same real penguins, and a conclusion that is true",
+      "claim": {
+        "kind": "difference",
+        "outcome": "body_mass_g",
+        "predictor": "species",
+        "high": "Gentoo",
+        "low": "Adelie"
+      },
+      "fault": "None. It should survive everything.",
+      "thing": "penguins",
+      "ask": [
+        "Chinstrap penguins have the longest bills of all.",
+        "Penguins on Dream island are lighter than the rest."
+      ]
     },
     {
       "key": "plates",
@@ -44,7 +131,8 @@
         "high": "treated",
         "low": "control"
       },
-      "fault": "One plate carries the effect, and every plate holds only one treatment."
+      "fault": "One plate carries the effect, and every plate holds only one treatment.",
+      "hidden": true
     },
     {
       "key": "edge",
@@ -59,22 +147,8 @@
         "high": "treated",
         "low": "control"
       },
-      "fault": "The result sits on the line; rounding alone can flip it."
-    },
-    {
-      "key": "gentoo",
-      "real": true,
-      "file": "penguins.csv",
-      "sentence": "Gentoo penguins are heavier than Adélie penguins.",
-      "about": "The same real penguins, and a conclusion that is true",
-      "claim": {
-        "kind": "difference",
-        "outcome": "body_mass_g",
-        "predictor": "species",
-        "high": "Gentoo",
-        "low": "Adelie"
-      },
-      "fault": "None. It should survive everything."
+      "fault": "The result sits on the line; rounding alone can flip it.",
+      "hidden": true
     }
   ]
 }

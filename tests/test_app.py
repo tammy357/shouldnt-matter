@@ -3,9 +3,11 @@
 No test here calls Gemini. The engine is fed recipes directly, and the Google
 calls go to a stand-in server that speaks the same format.
 """
+import itertools
 import json
 import sys
 import threading
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -16,8 +18,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from referee import engine, gemini, recipes             # noqa: E402
-from referee.claims import Claim, measure, of, prepare  # noqa: E402
+from referee import engine, gemini, recipes, weight     # noqa: E402
+from referee.claims import Claim, measure, of, prepare, sensible_margin  # noqa: E402
 
 DEMOS = {d["key"]: d for d in json.loads((ROOT / "data/demos.json").read_text())["demos"]}
 
@@ -26,10 +28,15 @@ def S(do, column, **k):
     return dict(do=do, column=column, **k)
 
 
-def run(key, *steps):
+def ready(key):
     d = DEMOS[key]
     c = Claim(**d["claim"])
     w = prepare(pd.read_csv(ROOT / "data" / d["file"]), c)
+    return w, (replace(c, margin=sensible_margin(w)) if c.kind == "same" else c)
+
+
+def run(key, *steps):
+    w, c = ready(key)
     return engine.check(w, c, of(w, c), {"name": "t", "noticed": "t", "steps": list(steps)})
 
 
@@ -63,9 +70,8 @@ def test_within_block_comparison_matches_least_squares_with_dummies():
 # ---- the verdicts
 
 def test_every_example_looks_convincing_before_it_is_checked():
-    for d in DEMOS.values():
-        c = Claim(**d["claim"])
-        assert of(prepare(pd.read_csv(ROOT / "data" / d["file"]), c), c).holds, d["key"]
+    for key in DEMOS:
+        assert of(*ready(key)).holds, key
 
 
 def test_penguins_reverse_inside_each_species():
@@ -99,6 +105,95 @@ def test_rounding_decides_the_knife_edge():
     [S("compare_within", "sex"), S("leave_out_each", "year")]])
 def test_a_true_conclusion_is_left_alone(steps):
     assert run("gentoo", *steps)["verdict"] in ("held", "vanished")
+
+
+def test_berkeley_disappears_inside_each_department():
+    assert run("berkeley", S("compare_within", "department"))["verdict"] == "broke"
+
+
+def test_the_berkeley_counts_are_the_published_ones():
+    d = pd.read_csv(ROOT / "data/berkeley.csv")
+    n = d.groupby(["sex", "admitted"]).size()
+    assert (n["men", "yes"], n["men", "no"], n["women", "yes"], n["women", "no"]) == (1198, 1493, 557, 1278)
+
+
+def test_the_nile_fell_once_not_steadily():
+    f = run("nile", S("one_jump", "year"))
+    assert f["verdict"] == "broke" and "1898" in f["note"] and len(f["frame"]["pieces"]) == 2
+
+
+def test_steady_trends_are_not_called_jumps():
+    r, c, bad = np.random.default_rng(4), Claim("association", "y", "t"), 0
+    for _ in range(40):
+        df = pd.DataFrame({"t": np.arange(100.0)})
+        df["y"] = .02 * df.t + r.normal(size=100)
+        w = prepare(df, c)
+        if of(w, c).holds:
+            bad += engine.check(w, c, of(w, c), {"steps": [S("one_jump", "t")]})["verdict"] == "broke"
+    assert bad <= 4
+
+
+def test_the_same_can_hide_opposite_differences():
+    f = run("same", S("inside_each", "sex"))
+    assert f["verdict"] == "broke" and "female" in f["note"]
+    assert run("same", S("compare_within", "sex"))["verdict"] == "held"
+
+
+def test_finding_nothing_is_not_evidence_of_no_difference():
+    r = np.random.default_rng(1)
+    df = pd.DataFrame({"g": ["a", "b"] * 5, "y": r.normal(size=10)})
+    c = Claim("same", "y", "g", high="a", low="b")
+    w = prepare(df, c)
+    got = of(w, replace(c, margin=sensible_margin(w)))
+    assert not got.holds and not got.differs
+
+
+def test_equivalence_matches_two_one_sided_tests():
+    from scipy import stats
+    w, c = ready("same")
+    a, b = w._y[w._x == 1], w._y[w._x == 0]
+    want = max(stats.ttest_ind(a + c.margin, b, equal_var=False, alternative="greater").pvalue,
+               stats.ttest_ind(a - c.margin, b, equal_var=False, alternative="less").pvalue)
+    assert of(w, c).p == pytest.approx(want, rel=1e-6)
+
+
+# ---- the rows holding it up
+
+@pytest.mark.parametrize("kind", ["difference", "association"])
+def test_fewest_rows_agrees_with_trying_every_possibility(kind):
+    """Exact for two averages. A trend search may miss a smaller set now and
+    then, which is why the page says "at most", but must never claim too few."""
+    r, c, tried, same = np.random.default_rng(3), Claim(kind, "y", "x"), 0, 0
+    for _ in range(40):
+        x = (r.random(11) < .5).astype(float) if kind == "difference" else r.normal(size=11)
+        y = r.normal(size=11) + .8 * x
+        if len(set(x)) < 2 or weight._flipped(y, x, c):
+            continue
+        got = (weight._gap(y, x) if kind == "difference" else weight._trend(y, x, 1))[0]
+
+        def flips(s):
+            keep = np.ones(11, bool)
+            keep[list(s)] = False
+            return len(set(x[keep])) > 1 and weight._flipped(y[keep], x[keep], c)
+        best = next((m for m in range(1, 6) if any(flips(s) for s in itertools.combinations(range(11), m))), None)
+        k = None if got is None else len(got)
+        assert best is None or k is None or k >= best
+        tried, same = tried + 1, same + (k == best)
+    assert tried > 15 and same >= (1 if kind == "difference" else .9) * tried
+
+
+@pytest.mark.parametrize("key", ["penguins", "berkeley", "nile", "mice"])
+def test_taking_those_rows_away_really_does_it(key):
+    w, c = ready(key)
+    d = weight.weigh(w, c, engine.sample_rows(w))
+    left = w.drop(index=d["gone"])
+    assert weight._flipped(left["_y"].to_numpy(float), left["_x"].to_numpy(float), c)
+    assert d["k"] == len(set(d["gone"])) and d["random"] == 0 and d["frames"][-1]["n"] == d["k"]
+
+
+def test_a_solid_conclusion_has_no_handful_to_remove():
+    w, c = ready("gentoo")
+    assert weight.weigh(w, c, engine.sample_rows(w))["k"] is None
 
 
 # ---- the exam
@@ -166,9 +261,13 @@ def app(monkeypatch):
             calls.append((self.path, b))
             if "decision" in self.path:
                 r = {"model": b["model"], "answers": {k: {"type": "noul", "noul": .1, "confidence": .9} for k in b["questions"]}}
+            elif b.get("response_format", {}).get("type") == "audio":
+                r = {"id": "1", "object": "interaction", "status": "completed", "model": b["model"],
+                     "created": "2027-01-01T00:00:00Z", "updated": "2027-01-01T00:00:00Z", "steps": [{"type": "model_output",
+                     "content": [{"type": "audio", "data": "UklGRg==", "mime_type": "audio/wav"}]}]}
             else:
                 keys = b["response_format"]["schema"]["properties"]
-                text = PLAN if "parts" in keys else TRUER if "sentence" in keys else {"checks": [
+                text = PLAN if "parts" in keys else TRUER if "next" in keys else {"sentence": "Most of them are Adelie."} if "sentence" in keys else {"checks": [
                     {"name": "both", "noticed": "sex too", "steps": [S("compare_within", "species"), S("compare_within", "sex")]}]}
                 r = {"id": "1", "object": "interaction", "status": "completed", "model": b["model"],
                      "created": "2027-01-01T00:00:00Z", "updated": "2027-01-01T00:00:00Z",
@@ -212,6 +311,49 @@ def test_a_whole_run(app):
     assert all(b["store"] is False for p, b in app.calls if "interactions" in p)
 
 
+def test_the_rows_holding_it_up_are_explained_without_sending_them(app):
+    d = app.post("/api/weigh", json={"demo": "penguins"}).json()
+    assert d["story"] == "Most of them are Adelie." and "gone" not in d and d["k"] == 62
+    asked = app.calls[-1][1]["input"]
+    assert "Adelie" in asked and "39.1" not in asked
+    assert app.post("/api/weigh", json={"csv": "a,b\n1,2\n"}).status_code == 400
+
+
+def test_only_this_servers_words_can_be_spoken(app):
+    t = app.post("/api/plan", json=SAY).json()["ticket"]
+    v = app.post("/api/verdict", json={"ticket": t}).json()
+    r = app.post("/api/say", json={"ticket": v["voice"]})
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav" and r.content == b"RIFF"
+    assert app.post("/api/say", json={"ticket": "aGVsbG8=.00"}).status_code == 403
+
+
+def test_cause_words_fall_unless_somebody_did_the_assigning(app, monkeypatch):
+    s = "Longer bills make penguins' bills shallower."
+    parts = [{"text": "Longer bills", "role": "who"}, {"text": "make", "role": "cause"}, {"text": "shallower", "role": "claim"}]
+    for who, n in (("no", 1), ("yes", 0), ("unknown", 0)):
+        monkeypatch.setitem(PLAN, "parts", parts)
+        monkeypatch.setitem(PLAN, "assigned", who)
+        app.index._recent.clear()
+        f = app.post("/api/plan", json={"demo": "penguins", "sentence": s}).json()["findings"]
+        assert sum(x["verdict"] == "wording" for x in f) == n
+
+
+def test_the_highest_of_all_must_beat_the_runner_up(app):
+    d = pd.read_csv(ROOT / "data/penguins.csv")
+    c = app.index._claim({"kind": "top", "outcome": "bill_length_mm", "predictor": "species", "high": "Chinstrap"}, d)
+    assert (c.kind, c.low) == ("difference", "Gentoo")
+
+
+def test_an_example_still_runs_when_google_is_busy(app, monkeypatch):
+    assert not app.post("/api/plan", json=SAY).json()["earlier"]
+
+    def busy(*a):
+        raise gemini.GeminiError("busy")
+    monkeypatch.setattr(gemini, "plan", busy)
+    assert app.post("/api/plan", json=SAY).json()["earlier"]
+    assert app.post("/api/plan", json={**SAY, "sentence": "Something nobody has asked before."}).status_code == 502
+
+
 def test_results_this_server_did_not_make_are_refused(app):
     t = app.post("/api/plan", json=SAY).json()["ticket"]
     assert app.post("/api/verdict", json={"ticket": t[:-4] + "0000"}).status_code == 403
@@ -234,7 +376,7 @@ def test_sheet_links_cannot_point_anywhere_else(app):
 
 
 def test_the_examples_and_the_page_load(app):
-    assert len(app.get("/api/demos").json()["demos"]) == 5
+    assert len(app.get("/api/demos").json()["demos"]) == 6
     assert app.get("/").status_code == 200 and app.get("/web/app.js").status_code == 200
 
 

@@ -9,18 +9,22 @@ recipe sits an exam on data where the right answer is known:
   2. Placebo. If a recipe removes rows, the same number of rows is removed at
      random instead. If that does just as much damage, the column Gemini
      pointed at was not the reason.
+  3. Steady trend. If a recipe says a trend is really one jump, or depends on
+     where you start, it is tried on made-up data with a steady trend of the
+     same size. If that often looks just as bad, the recipe proves nothing.
 
 Only then does a broken result count. Every verdict below is computed.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from . import recipes
-from .claims import Claim, Result, NOTHING, measure, of
+from .claims import Claim, Result, NOTHING, grouped, measure, of
 
 SEED = 20270101
 REPEATS = 200
@@ -40,14 +44,21 @@ def _sig(v: float) -> float | None:
     return float(f"{v:.5g}") if np.isfinite(v) else None
 
 
+def survives(r: Result, c: Claim) -> bool:
+    """Is the sentence still standing? For "these are the same", too little data
+    to be sure is not a contradiction; only finding a difference is."""
+    return bool(np.isfinite(r.p) and not r.differs) if c.kind == "same" else r.holds
+
+
 # ------------------------------------------------------------------ the exam
 
 def plant(w: pd.DataFrame, c: Claim, rng: np.random.Generator) -> pd.DataFrame:
     """Same rows, same columns, new outcome: a strong real effect, one draw of
     noise per independent unit, a little per row."""
     x = w["_x"].to_numpy(float)
-    lo, hi = (0.0, 1.0) if c.kind == "difference" else (x.mean(), x.mean() + x.std())
-    signal = 2.0 * (x - lo) / (hi - lo) * (1 if c.kind == "difference" else c.direction)
+    lo, hi = (0.0, 1.0) if grouped(c) else (x.mean(), x.mean() + x.std())
+    size = {"difference": 2.0, "association": 2.0 * c.direction, "same": 0.0}[c.kind]
+    signal = size * (x - lo) / (hi - lo)
     code = pd.factorize(recipes.labels(w[c.unit]))[0] if c.unit in w.columns else np.arange(len(w))
     noise = rng.normal(0, 1, code.max() + 1)[code] + rng.normal(0, 0.15, len(w))
     y = w["_y"]
@@ -55,29 +66,39 @@ def plant(w: pd.DataFrame, c: Claim, rng: np.random.Generator) -> pd.DataFrame:
     return w.assign(_y=y.mean() + (z - z.mean()) / z.std() * (y.std() or 1.0))
 
 
-def _sweep(s: recipes.State, col: str, c: Claim) -> list[dict[str, Any]]:
+def _sweep(s: recipes.State, step: dict[str, Any], c: Claim) -> list[dict[str, Any]]:
+    """Every version of a check that has several: one level left out at a time,
+    one level alone at a time, or one shorter stretch of time at a time."""
     y, x = s.w["_y"].to_numpy(float), s.w["_x"].to_numpy(float)
-    b, lv = s.block(), recipes.labels(s.w[col]).to_numpy()
+    b, do = s.block(), step["do"]
+    if do == "move_window":
+        masks = recipes.windows(x)
+    else:
+        lv = recipes.labels(s.w[step["column"]]).to_numpy()
+        masks = [(str(v), lv == v if do == "inside_each" else lv != v) for v in pd.unique(lv)]
     out = []
-    for level in pd.unique(lv):
-        k = lv != level
+    for name, k in masks:
         r = measure(y[k], x[k], c, None if b is None else b[k])
-        if np.isfinite(r.p):
-            out.append({"level": str(level), "removed": int((~k).sum()), "r": r})
+        if not np.isfinite(r.p):
+            continue
+        if do == "inside_each":      # several looks, so each one has to be more convincing
+            d = measure(y[k], x[k], replace(c, kind="difference"), None if b is None else b[k])
+            r = replace(r, differs=bool(d.p < 0.05 / len(masks)))
+        out.append({"level": name, "removed": int((~k).sum()), "r": r, "keep": k, "ok": survives(r, c)})
     return out
 
 
 def exam(w: pd.DataFrame, c: Claim, steps: list[dict[str, Any]]) -> float:
     """Share of planted worlds in which the recipe keeps the planted effect."""
-    sweep = steps[-1]["do"] == "leave_out_each"
+    sweep = steps[-1]["do"] in recipes.SWEEPS
     held = []
     for k in range(8 if sweep else WORLDS):
         s = recipes.run(recipes.start(plant(w, c, _rng(k))), steps, c, _rng(1000 + k))
         if sweep:
-            rows = _sweep(s, steps[-1]["column"], c)
-            held += [r["r"].holds for r in rows] or [False]
+            rows = _sweep(s, steps[-1], c)
+            held += [r["ok"] for r in rows] or [False]
         else:
-            held.append(of(s.w, c, s.block()).holds)
+            held.append(survives(of(s.w, c, s.block()), c))
     return float(np.mean(held))
 
 
@@ -85,15 +106,32 @@ def placebo(s: recipes.State, c: Claim, drop: np.ndarray) -> float:
     """Remove as many random rows from each group as the recipe removed."""
     y, x = s.w["_y"].to_numpy(float), s.w["_x"].to_numpy(float)
     b, rng = s.block(), _rng(5)
-    strata = [x == v for v in (0.0, 1.0)] if c.kind == "difference" else [np.ones(len(x), bool)]
+    strata = [x == v for v in (0.0, 1.0)] if grouped(c) else [np.ones(len(x), bool)]
     held = []
     for _ in range(REPEATS):
         keep = np.ones(len(x), bool)
         for m in strata:
             idx = np.flatnonzero(m)
             keep[rng.choice(idx, int((drop & m).sum()), replace=False)] = False
-        held.append(measure(y[keep], x[keep], c, None if b is None else b[keep]).holds)
+        held.append(survives(measure(y[keep], x[keep], c, None if b is None else b[keep]), c))
     return float(np.mean(held))
+
+
+def steady(w: pd.DataFrame, c: Claim, looks_bad) -> float:
+    """How often does a perfectly steady trend of this size, with this much
+    scatter, look as bad as the real data did?"""
+    x, y, rng = w["_x"].to_numpy(float), w["_y"].to_numpy(float), _rng(6)
+    b, a = np.polyfit(x, y, 1)
+    left = y - a - b * x
+    return float(np.mean([looks_bad(x, a + b * x + rng.permutation(left)) for _ in range(REPEATS)]))
+
+
+def _jumpiness(x: np.ndarray, y: np.ndarray) -> float:
+    """How much better one jump explains the data than a straight line does."""
+    early = x <= recipes.biggest_jump(x, y)
+    flat = np.where(early, y[early].mean(), y[~early].mean())
+    line = np.polyval(np.polyfit(x, y, 1), x)
+    return float((np.sum((y - line) ** 2) - np.sum((y - flat) ** 2)) / np.sum((y - y.mean()) ** 2))
 
 
 # --------------------------------------------------------------- what to draw
@@ -104,7 +142,7 @@ def sample_rows(w: pd.DataFrame) -> np.ndarray:
 
 
 def _line(y: np.ndarray, x: np.ndarray, c: Claim) -> list[float | None]:
-    if c.kind == "difference":
+    if grouped(c):
         return [_sig(y[x == 0].mean()) if (x == 0).any() else None,
                 _sig(y[x == 1].mean()) if (x == 1).any() else None]
     sx = x.var()
@@ -118,8 +156,8 @@ def base_plot(w: pd.DataFrame, c: Claim) -> dict[str, Any]:
     return {"kind": c.kind, "points": [[_sig(x[i]), _sig(y[i])] for i in idx],
             "line": _line(y, x, c), "xlabel": c.predictor,
             "ylabel": f"{c.outcome} = {c.outcome_yes}" if c.outcome_yes else c.outcome,
-            "groups": [c.low or "everyone else", c.high] if c.kind == "difference" else None,
-            "binary": bool(c.outcome_yes), "shown": len(idx), "rows": len(w)}
+            "groups": [c.low or "everyone else", c.high] if grouped(c) else None,
+            "margin": c.margin or None, "binary": bool(c.outcome_yes), "shown": len(idx), "rows": len(w)}
 
 
 def _frame(w: pd.DataFrame, s: recipes.State, c: Claim, steps: list[dict[str, Any]],
@@ -129,27 +167,36 @@ def _frame(w: pd.DataFrame, s: recipes.State, c: Claim, steps: list[dict[str, An
     b = s.block()
     alive = np.ones(len(x), bool) if gone is None else ~gone
     names, tag = None, None
-    if b is not None:
+    pieces = None
+    if s.blocks == [recipes.JUMP]:          # leave the dots alone and draw a trend on each side
+        code, lab = pd.factorize(b)
+        names, tag, pieces = [str(v) for v in lab], code, []
+        for k in range(len(lab)):
+            m = code == k
+            g, i0 = np.polyfit(x[m], y[m], 1)
+            pieces.append([_sig(v) for v in (x[m].min(), i0 + g * x[m].min(), x[m].max(), i0 + g * x[m].max())])
+    elif b is not None:
         code, lab = pd.factorize(b)
         cnt = np.bincount(code)
         mx, my = (np.bincount(code, x) / cnt)[code], (np.bincount(code, y) / cnt)[code]
         gx, gy = x.mean(), y.mean()
-        if c.kind == "association":
+        if not grouped(c):
             x, y = x - mx + gx, y - my + gy
         else:
-            beta = measure(y, x, c, b).gap
+            beta = measure(y, x, replace(c, kind="difference"), b).gap
             if np.isfinite(beta):
                 y = y - (my - beta * mx) + (gy - beta * gx)
         if len(lab) <= MAX_COLOURS:
             names, tag = [str(v).replace("\x1f", ", ") for v in lab], code
+    seen = s.w["_y"].to_numpy(float) if c.outcome_yes and b is not None else y     # a yes stays a yes; only the line moves
     idx, pts, tags = sample_rows(w), [], []
     for i in idx:
         o = s.owner[i]
         ok = o >= 0 and alive[o]
-        pts.append([_sig(x[o]), _sig(y[o])] if ok else None)
+        pts.append([_sig(x[o]), _sig(seen[o])] if ok else None)
         tags.append(int(tag[o]) if tag is not None and o >= 0 else None)
     return {"points": pts, "line": _line(y[alive], x[alive], c),
-            "tags": tags if names else None, "names": names,
+            "tags": tags if names else None, "names": names, "pieces": pieces,
             "rescaled": any(t["do"] == "ranks" for t in steps),
             "merged": any(t["do"] == "average_per" for t in steps)}
 
@@ -183,12 +230,12 @@ def check(w: pd.DataFrame, c: Claim, base: Result, raw: dict[str, Any]) -> dict[
                                 f"are {k} samples, not {len(w)}.",
                         "frame": {**_frame(w, s0, c, []), **_tags(w, st["column"])}}
 
-    if kinds[-1] == "leave_out_each":
+    if kinds[-1] in recipes.SWEEPS:
         if len(steps) > 1:
             before = check(w, c, base, {**raw, "steps": steps[:-1]})
             if before["verdict"] in FAILS + ("blunt",):
                 return before          # it had already failed before anything was left out
-        return {**out, **_leave_out(w, c, steps)}
+        return {**out, **_try_all(w, c, steps)}
 
     vanish = "shuffle_within" in kinds
     loops = REPEATS if set(kinds) & recipes.RANDOM else 1
@@ -199,7 +246,7 @@ def check(w: pd.DataFrame, c: Claim, base: Result, raw: dict[str, Any]) -> dict[
         res.append(r)
         first = first or (s, r)
     s, r = first
-    rate = float(np.mean([q.holds for q in res]))
+    rate = float(np.mean([survives(q, c) for q in res]))
     if loops > 1:
         r = sorted(res, key=lambda q: q.p if np.isfinite(q.p) else 2)[len(res) // 2]
     out.update(after=r.as_dict(), held=rate if loops > 1 else None, frame=_frame(w, s, c, steps), exam=None)
@@ -218,6 +265,9 @@ def check(w: pd.DataFrame, c: Claim, base: Result, raw: dict[str, Any]) -> dict[
     grade = exam(w, c, steps)
     out["exam"] = {"planted": grade}
     need = PASS_RANDOM if loops > 1 else 1.0
+    if c.kind == "same" and rate >= need and not r.holds:
+        return {**out, "verdict": "blunt", "note": "Set aside. No difference shows up, but this leaves too little data to "
+                f"rule out one that matters ({r.n} independent values)."}
     if rate >= need:
         return {**out, "verdict": "held", "note": "The conclusion holds."}
     if grade < PASS_EXAM:
@@ -232,6 +282,17 @@ def check(w: pd.DataFrame, c: Claim, base: Result, raw: dict[str, Any]) -> dict[
             out["exam"]["placebo"] = lucky
             if lucky < PASS_EXAM:
                 return {**out, **_not_special(lucky, int(removed.sum()), len(w))}
+    if c.kind == "same":
+        return {**out, "verdict": "broke", "note": "There is a real difference once the comparison is made this way."}
+    if kinds == ["one_jump"]:
+        seen = _jumpiness(w["_x"].to_numpy(float), w["_y"].to_numpy(float))
+        lucky = out["exam"]["steady"] = steady(w, c, lambda a, b: _jumpiness(a, b) >= seen)
+        if lucky > 0.05:
+            return {**out, "verdict": "blunt", "note": f"Set aside. A perfectly steady trend of this size would look "
+                    f"this jumpy {_pct(lucky)} of the time."}
+        cut = recipes.biggest_jump(w["_x"].to_numpy(float), w["_y"].to_numpy(float))
+        return {**out, "verdict": "broke", "note": f"It is not a steady trend. There is one sudden "
+                f"{'rise' if c.direction > 0 else 'drop'} after {c.predictor} {cut:g}, and no trend on either side of it."}
     want = 1 if c.kind == "difference" else c.direction
     if np.isfinite(r.p) and r.p < 0.05 and np.sign(r.gap) == -want:
         return {**out, "verdict": "broke", "reversed": True, "note": "It does not just disappear. It reverses."}
@@ -258,24 +319,46 @@ def _tags(w: pd.DataFrame, col: str) -> dict[str, Any]:
     return {"tags": [int(code[i]) for i in sample_rows(w)], "names": [str(v) for v in lab]}
 
 
-def _leave_out(w: pd.DataFrame, c: Claim, steps: list[dict[str, Any]]) -> dict[str, Any]:
-    col = steps[-1]["column"]
+def _try_all(w: pd.DataFrame, c: Claim, steps: list[dict[str, Any]]) -> dict[str, Any]:
+    do, col = steps[-1]["do"], steps[-1]["column"]
     s = recipes.run(recipes.start(w), steps[:-1], c, _rng(2000))
-    rows = _sweep(s, col, c)
-    if not rows:
+    rows = _sweep(s, steps[-1], c)
+    if not rows or (do == "inside_each" and len(rows) < 2):
         return {"verdict": "blunt", "after": None, "exam": None, "frame": None,
-                "note": f"Leaving out a {col} leaves nothing to compare."}
-    worst = max(rows, key=lambda q: (not q["r"].holds, q["r"].p))
-    gone = (recipes.labels(s.w[col]) == worst["level"]).to_numpy()
-    bad = [q for q in rows if not q["r"].holds]
-    out = {"after": worst["r"].as_dict(), "frame": {**_frame(w, s, c, steps, gone), **_tags(w, col)},
-           "sweep": [{"level": q["level"], "p": _sig(q["r"].p), "holds": q["r"].holds} for q in rows],
+                "note": f"There is nothing left to compare when {col} is taken apart."}
+    size = lambda r: abs(r.effect) if c.kind == "same" else r.p      # noqa: E731
+    worst = max(rows, key=lambda q: (not q["ok"], size(q["r"])))
+    gone = ~worst["keep"]
+    bad = [q for q in rows if not q["ok"]]
+    tags = {} if do == "move_window" else _tags(w, col)
+    out = {"after": worst["r"].as_dict(), "frame": {**_frame(w, s, c, steps, gone), **tags},
+           "sweep": [{"level": q["level"], "p": _sig(q["r"].p), "holds": q["ok"]} for q in rows], "sweep_kind": do,
            "exam": {"planted": exam(w, c, steps)}}
     if not bad:
-        return {**out, "verdict": "held", "note": f"It holds whichever {col} is left out ({len(rows)} tried)."}
+        if c.kind == "same" and not any(q["r"].holds for q in rows):
+            return {**out, "verdict": "blunt", "note": "Set aside. No difference shows up, but the pieces are too small to be sure."}
+        return {**out, "verdict": "held", "note": {
+            "leave_out_each": f"It holds whichever {col} is left out ({len(rows)} tried).",
+            "inside_each": f"No {col} shows a clear difference on its own ({len(rows)} looked at).",
+            "move_window": f"It holds wherever you start or stop ({len(rows)} tried)."}[do]}
     if out["exam"]["planted"] < PASS_EXAM:
-        return {**out, "verdict": "blunt", "note": f"Set aside. Leaving out one {col} also loses an effect we planted "
-                f"ourselves, so there is too little data for this check to mean anything."}
+        return {**out, "verdict": "blunt", "note": "Set aside. This check also goes wrong on an answer we planted ourselves, "
+                "so there is too little data for it to mean anything."}
+    if do == "inside_each":
+        who = " and ".join(q["level"] for q in bad)
+        return {**out, "verdict": "broke", "note": f"Look only where {col} is {who} and there is a real difference. "
+                "Mixing the groups together had hidden it."}
+    if do == "move_window":
+        k = next(i for i, q in enumerate(rows) if q is worst)
+
+        def lost(x, y):
+            q = _sweep(recipes.start(s.w.assign(_x=x, _y=y)), steps[-1], c)
+            return k < len(q) and not q[k]["ok"]
+        lucky = out["exam"]["steady"] = steady(s.w, c, lost)
+        if lucky > 1 - PASS_EXAM:
+            return {**out, "verdict": "blunt", "note": f"Set aside. Even a perfectly steady trend of this size would be lost "
+                    f"{_pct(lucky)} of the time with that much data gone."}
+        return {**out, "verdict": "broke", "note": f"The trend depends on where you look. {worst['level'].capitalize()}, it is gone."}
     lucky = out["exam"]["placebo"] = placebo(s, c, gone)
     if lucky < PASS_EXAM:
         return {**out, **_not_special(lucky, int(gone.sum()), len(s.w))}
@@ -286,4 +369,4 @@ def _leave_out(w: pd.DataFrame, c: Claim, steps: list[dict[str, Any]]) -> dict[s
     return {**out, "verdict": "broke", "note": note}
 
 
-FAILS = ("broke", "cannot_tell")
+FAILS = ("broke", "cannot_tell", "wording")

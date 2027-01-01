@@ -22,7 +22,7 @@ button,textarea,input{font:inherit;color:inherit}
 .masthead a{color:var(--graphite)}
 
 .about{color:var(--graphite);margin-bottom:12px}
-.claim{position:relative}
+.claim{position:relative;scroll-margin-top:24px}
 .claim h1{font:500 clamp(31px,3.9vw,55px)/1.2 Besley,Georgia,serif;letter-spacing:-.012em;max-width:21ch;text-wrap:balance}
 .claim .part{transition:color .5s}
 .claim .part.struck{color:#8d969e}
@@ -33,6 +33,7 @@ button,textarea,input{font:inherit;color:inherit}
 .answer .truer{font:500 clamp(22px,2.2vw,30px)/1.32 Besley,Georgia,serif;text-wrap:balance;max-width:27em}
 .answer .why{margin-top:12px;max-width:58ch;color:var(--ink)}
 .answer .next{margin-top:8px;max-width:58ch;color:var(--ink)}
+.tools{display:flex;gap:6px 24px;flex-wrap:wrap;margin-top:12px}
 .stands{color:var(--ink)}
 
 .go{display:flex;align-items:center;gap:20px;margin:30px 0 34px;min-height:50px}
@@ -42,7 +43,8 @@ button,textarea,input{font:inherit;color:inherit}
 .plain{border:0;background:none;padding:4px 0;color:var(--ink);text-decoration:underline;text-decoration-color:#8b98a3;text-underline-offset:4px;cursor:pointer;text-align:left}
 .plain:hover{text-decoration-color:var(--ink)}
 
-figure canvas{display:block;width:100%;height:400px}
+figure canvas{display:block;width:100%;height:440px}
+.stage{position:relative}
 figcaption{display:flex;justify-content:space-between;gap:6px 24px;flex-wrap:wrap;color:var(--graphite);margin-top:8px;min-height:3.1em}
 figcaption b{color:var(--ink)}
 .key{display:flex;gap:4px 16px;flex-wrap:wrap}
@@ -78,13 +80,106 @@ figcaption b{color:var(--ink)}
 .how .r{color:var(--red);font-weight:700}
 footer{margin-top:28px;color:var(--graphite);font-size:15.5px;max-width:64ch}
 
+/* asking the same data something else */
+.ask{margin-top:26px;max-width:720px}
+.ask label{display:block;font:700 19px/1.3 Besley,Georgia,serif;margin-bottom:10px}
+.ask .row{display:flex;gap:12px}
+.ask input{flex:1;min-width:0;border:1px solid #98a4ae;border-radius:3px;padding:11px 12px;background:#fff}
+.ideas{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:10px}
+
+/* the guess */
+.guess{margin-bottom:26px}
+.proof .guess{background:#f2f5f7;border-radius:3px;padding:18px 18px 20px}
+.margin .guess{border-top:1px solid #bcc7cf;padding-top:18px}
+.guess h2{font:500 23px/1.3 Besley,Georgia,serif;text-wrap:balance}
+.guess .pickrow{margin:14px 0 12px}
+.guess .row{margin-top:16px}
+.guess output{display:block;font:700 56px/1 Besley,Georgia,serif;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.guess input[type=range]{display:block;width:100%;margin:0;accent-color:var(--ink);height:28px}
+.guess .row{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.guess .count{margin:0 0 6px;color:var(--red)}
+.guess .count b{display:block;font:700 76px/1 Besley,Georgia,serif;font-variant-numeric:tabular-nums}
+.guess .count span{color:var(--ink)}
+.track{position:relative;height:78px;margin:10px 0 6px}
+.track::before{content:"";position:absolute;left:0;right:0;top:37px;height:3px;background:#b6c1ca}
+.track i{position:absolute;top:29px;width:19px;height:19px;border-radius:50%;margin-left:-9px;background:var(--ink)}
+.track i.real{background:var(--red)}
+.track span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap;font-size:15.500px}
+.track span.real{top:52px;color:var(--red);font-weight:700}
+.guess p+p{margin-top:8px}
+.guess .story{color:var(--blue)}
+
+/* Wade */
+.wade{position:absolute;left:0;top:0;width:0;height:0;z-index:2;--size:.8;--lean:0deg;--strain:0;pointer-events:none}
+.wade-stunt{position:absolute;transform-origin:0 0}
+.wade-poke{position:absolute;border:0;background:none;padding:0;left:0;top:0;width:150px;height:190px;transform-origin:72px 185px;transform:translate(-72px,-187px) scale(var(--size)) rotate(var(--lean));cursor:pointer;pointer-events:none}
+.wade-poke:focus-visible{outline-offset:-6px;border-radius:12px}
+.wade-bird{display:block;overflow:visible}
+.wade-bird path,.wade-bird circle{pointer-events:auto}
+.w-upper{transform-origin:76px 134px;animation:w-breathe 3.600s ease-in-out infinite}
+.w-head{transform-origin:54px 44px;transition:transform .45s}
+.w-toes{transform-origin:72px 184px;transform-box:view-box}
+.w-crest{transform-origin:56px 30px;transition:transform .35s}
+.w-wing{transform-origin:66px 94px;transition:transform .3s}
+.w-up{transform-origin:88px 128px;transition:transform .4s}
+.w-jaw{transform-origin:38px 45px}
+.w-brow{transform-origin:45px 25px;transition:transform .3s}
+.w-lid{transform-origin:46px 27px;transform:scaleY(0);animation:w-blink 4.700s linear infinite}
+.w-swing{transform-origin:48px 97px;animation:w-swing 3.600s ease-in-out infinite}
+.w-pencil{opacity:0;transition:opacity .25s;fill:none}
+.w-pupil{transition:transform .12s}
+@keyframes w-breathe{50%{transform:translateY(1.500px) rotate(.6deg)}}
+@keyframes w-blink{0%,95%,100%{transform:scaleY(0)}97%,98%{transform:scaleY(1.900)}}
+@keyframes w-swing{50%{transform:rotate(7deg)}}
+@keyframes w-wobble{0%,100%{transform:rotate(0)}25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes w-flap{0%,100%{transform:rotate(0)}50%{transform:rotate(-46deg)}}
+@keyframes w-nod{30%{transform:translateY(5px) rotate(-9deg)}60%{transform:none}80%{transform:translateY(3px) rotate(-5deg)}}
+@keyframes w-talk{50%{transform:rotate(-11deg)}}
+@keyframes w-write{25%{transform:rotate(-9deg) translate(-3px,3px)}50%{transform:rotate(-5deg) translate(3px,5px)}75%{transform:rotate(-10deg) translate(-2px,6px)}}
+@keyframes w-tap{0%,70%,100%{transform:rotate(0)}80%{transform:rotate(-16deg)}}
+.wade[data-mood=think] .w-head{transform:rotate(13deg)}
+.wade[data-mood=think] .w-brow{transform:translateY(-3px) rotate(-10deg)}
+.wade[data-mood=think] .w-up{animation:w-tap 1.400s ease-in-out infinite}
+.wade[data-mood=guess] .w-head{transform:rotate(-7deg)}
+.wade[data-mood=guess] .w-brow{transform:translateY(-3px)}
+.wade[data-mood=nod] .w-head{animation:w-nod .8s ease-in-out}
+.wade[data-mood=weigh] .w-upper{animation:w-wobble .62s ease-in-out infinite;--k:1}
+.wade[data-mood=weigh] .w-up{transform:rotate(calc(var(--strain)*-34deg))}
+.wade[data-mood=weigh] .w-wing{transform:rotate(calc(var(--strain)*-34deg))}
+.wade[data-mood=weigh] .w-crest{transform:rotate(calc(var(--strain)*-38deg))}
+.wade[data-mood=weigh] .w-brow,.wade[data-mood=broke] .w-brow,.wade[data-mood=fall] .w-brow{transform:translateY(-4px) rotate(12deg)}
+.wade[data-mood=weigh] .wade-bird{opacity:1}
+.wade[data-mood=broke] .w-upper{animation:w-wobble .34s ease-in-out 5}
+.wade[data-mood=broke] .w-wing{animation:w-flap .34s ease-in-out 5}
+.wade[data-mood=broke] .w-crest,.wade[data-mood=fall] .w-crest{transform:rotate(-44deg)}
+.wade[data-mood=broke] .w-pencil,.wade[data-mood=write] .w-pencil{opacity:1}
+.wade[data-mood=fall] .w-wing{animation:w-flap .2s ease-in-out 6}
+.wade[data-mood=fall] .w-up{transform:rotate(-50deg)}
+.wade[data-mood=write] .w-head{animation:w-write .9s ease-in-out infinite}
+.wade[data-mood=write] .w-pencil path:first-child{stroke:var(--blue)}
+.wade[data-mood=write] .w-pencil path:nth-child(3){fill:var(--blue)}
+.wade[data-mood=proud] .w-lid{animation:none;transform:scaleY(.9)}
+.wade[data-mood=talk] .w-jaw{animation:w-talk .26s ease-in-out infinite}
+.wade[data-mood=proud] .w-upper{transform:translateY(-3px);animation:none}
+.wade[data-mood=proud] .w-head{transform:rotate(8deg) translateY(-2px)}
+.wade[data-mood=proud] .w-wing{transform:rotate(-26deg)}
+.wade[data-mood=proud] .w-up{transform:rotate(-16deg)}
+.wade-says{position:absolute;left:calc(34px*var(--size));bottom:calc(166px*var(--size));width:max-content;max-width:170px;background:var(--ink);color:#fff;font-size:15.500px;line-height:1.35;padding:8px 12px;border-radius:12px 12px 12px 3px;opacity:0;transition:opacity .25s}
+.wade-says.on{opacity:1}
+.flip-says .wade-says{left:auto;right:calc(50px*var(--size));bottom:calc(168px*var(--size));border-radius:12px 12px 3px 12px}
+.feather{position:absolute;width:9px;height:19px;border-radius:90% 10% 90% 10%;background:#56728a}
+
 @media (max-width:1020px){
   .sheet{grid-template-columns:minmax(0,1fr)}
   .proof{padding:24px 20px 44px}
   .margin{padding:28px 20px 48px}
   .masthead{margin-bottom:30px}
-  figure canvas{height:300px}
+  figure canvas{height:330px}
+  .wade{--size:.56}
   figcaption{flex-direction:column;gap:6px}
+  .ask .row{flex-direction:column;align-items:flex-start}
+  .ask input{width:100%;flex:none}
+  .wade-says{max-width:150px;font-size:14.500px}
   .note.playing{box-shadow:none;background:#dfe5ea}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

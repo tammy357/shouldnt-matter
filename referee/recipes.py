@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .claims import Claim
+from .claims import Claim, grouped
 
 STEPS = {
     "average_per": "give each level of `column` a single averaged value. Use when rows are repeats of one animal, person, sample or plate",
@@ -25,9 +25,13 @@ STEPS = {
     "undo_rounding": "give back the digits rounding removed from a measurement `column`",
     "shuffle_within": "shuffle the outcome among rows sharing the same level of `column`. A real effect must VANISH",
     "leave_out_each": "leave out every level of `column`, one at a time. Must be the last step",
+    "one_jump": "only when two measurements rise or fall together and `column` is the one that comes first, such as a year: is it a steady trend, or one sudden jump with nothing going on either side of it?",
+    "move_window": "only for change over time, `column` is the year or date number: start later or stop earlier and see if the trend is still there. Catches a handpicked start or end. Must be the last step",
+    "inside_each": "only for a claim that two groups are THE SAME: look inside each level of `column` separately, because opposite differences can cancel out. Must be the last step",
 }
 MEASUREMENT_ONLY = {"ranks", "undo_rounding"}
 REMOVES_ROWS = {"first_per", "keep_only", "trim", "leave_out_each"}
+SWEEPS = {"leave_out_each", "move_window", "inside_each"}
 RANDOM = {"undo_rounding", "shuffle_within"}
 MAX_STEPS, MAX_LEVELS = 3, 200
 
@@ -35,6 +39,9 @@ MAX_STEPS, MAX_LEVELS = 3, 200
 def labels(col: pd.Series) -> pd.Series:
     """Any column as text, with blanks kept as a level of their own."""
     return col.astype(object).where(col.notna(), "(blank)").astype(str)
+
+
+JUMP = "_side"            # which side of the biggest jump a row falls on
 
 
 @dataclass
@@ -71,6 +78,8 @@ def clean(raw: list[dict[str, Any]], w: pd.DataFrame, c: Claim) -> list[dict[str
         if do in MEASUREMENT_ONLY:
             if not (col == c.outcome or (col == c.predictor and c.kind == "association")) or c.outcome_yes:
                 raise ValueError(f"{col} is not a measurement this sentence uses")
+            if do == "ranks" and c.kind == "same":
+                raise ValueError("ranks have no units, so there is no way to say how small a gap is small enough")
         elif do == "trim":
             if not pd.api.types.is_numeric_dtype(w[col]):
                 raise ValueError(f"{col} is not a number")
@@ -92,18 +101,52 @@ def clean(raw: list[dict[str, Any]], w: pd.DataFrame, c: Claim) -> list[dict[str
                 if val not in set(labels(w[col])):
                     raise ValueError(f"no rows have {col} = {val!r}")
                 step["value"] = val
+        elif do in ("one_jump", "move_window"):
+            if c.kind != "association" or col != c.predictor:
+                raise ValueError(f"{do.replace('_', ' ')} only makes sense for the measurement a trend runs along")
+            if w["_x"].nunique() < 12:
+                raise ValueError(f"{col} has too few different values to look for that")
         else:
             if claimed:
                 raise ValueError(f"{col} is part of the sentence itself")
+            if do == "inside_each":
+                if c.kind != "same":
+                    raise ValueError("looking inside each group separately is for sentences that say two things are the same")
+                if not 2 <= levels <= 12:
+                    raise ValueError(f"{col} has {levels} levels, which cannot be looked at one by one")
+            if do == "shuffle_within" and c.kind == "same":
+                raise ValueError("there is no effect to shuffle away")
             if do == "leave_out_each":
-                if i != len(raw) - 1:
-                    raise ValueError("leaving each one out has to come last")
                 if levels > MAX_LEVELS or levels < 2:
                     raise ValueError(f"{col} has {levels} levels, which cannot be left out one at a time")
-            if do == "average_per" and c.kind == "difference":
+            if do == "average_per" and grouped(c):
                 if w.groupby(labels(w[col]))["_x"].nunique().max() > 1:
                     raise ValueError(f"each {col} contains both groups, so averaging over it would mix them")
+        if do in SWEEPS and i != len(raw) - 1:
+            raise ValueError("a check that tries every version of something has to come last")
         out.append(step)
+    return out
+
+
+def biggest_jump(x: np.ndarray, y: np.ndarray) -> float:
+    """The single cut that best splits y into two flat levels. Anything up to
+    and including the returned x is before it. Each side keeps a tenth of the
+    rows, so one odd point at the end cannot be called a jump."""
+    o = np.argsort(x, kind="stable")
+    xs, ys, n = x[o], y[o], len(x)
+    k = np.arange(1, n)
+    left = np.cumsum(ys)[:-1]
+    gain = left ** 2 / k + (ys.sum() - left) ** 2 / (n - k)
+    ok = (xs[1:] > xs[:-1]) & (k >= max(4, n // 10)) & (n - k >= max(4, n // 10))
+    return float(xs[int(np.argmax(np.where(ok, gain, -np.inf)))])
+
+
+def windows(x: np.ndarray) -> list[tuple[str, np.ndarray]]:
+    """Start a tenth, a fifth, three tenths later, or stop that much earlier."""
+    out = []
+    for q in (0.1, 0.2, 0.3):
+        lo, hi = np.quantile(x, q), np.quantile(x, 1 - q)
+        out += [(f"starting at {x[x >= lo].min():g}", x >= lo), (f"stopping at {x[x <= hi].max():g}", x <= hi)]
     return out
 
 
@@ -127,7 +170,7 @@ def start(w: pd.DataFrame) -> State:
 
 
 def run(state: State, steps: list[dict[str, Any]], c: Claim, rng: np.random.Generator) -> State:
-    """Apply every step except leave_out_each, which the engine sweeps."""
+    """Apply every step except the sweeps, which the engine tries one by one."""
     s = state
     for st in steps:
         do, col = st["do"], st["column"]
@@ -142,6 +185,10 @@ def run(state: State, steps: list[dict[str, Any]], c: Claim, rng: np.random.Gene
             s = _take(s, ~labels(w[col]).duplicated().to_numpy())
         elif do == "compare_within":
             s = State(w, s.owner, s.blocks + [col])
+        elif do == "one_jump":
+            cut = biggest_jump(w["_x"].to_numpy(float), w["_y"].to_numpy(float))
+            side = np.where(w["_x"] <= cut, f"up to {cut:g}", f"after {cut:g}")
+            s = State(w.assign(**{JUMP: side}), s.owner, s.blocks + [JUMP])
         elif do == "keep_only":
             if "side" in st:
                 v = pd.to_numeric(w[col], errors="coerce")
@@ -191,6 +238,9 @@ def describe(steps: list[dict[str, Any]]) -> str:
                 "undo_rounding": f"give {c} back the digits that rounding removed",
                 "shuffle_within": f"shuffle the outcome inside each {c}",
                 "leave_out_each": f"leave out each {c} in turn",
+                "one_jump": f"find the biggest single jump along {c}, then look for a trend on each side of it",
+                "move_window": f"start at a later {c}, or stop at an earlier one",
+                "inside_each": f"look inside each {c} separately",
             }[do])
     text = ", then ".join(say)
     return text[0].upper() + text[1:]

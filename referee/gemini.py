@@ -1,20 +1,24 @@
 """The half that thinks.
 
-Four jobs, all things code cannot do:
+Six jobs, all things code cannot do:
   plan       read a sentence, find the columns it is about, and invent checks
   follow_up  look at what broke and decide what to ask next
   phrases    judge, phrase by phrase, what the sentence can still claim
   verdict    write the strongest sentence the data does support
+  who        say in plain words who the rows holding a pattern up are
+  speak      read the verdict aloud
 
 None of these returns a pass or a fail. Gemini sees a summary of the data
 (column names, ranges, averages), never the rows.
 
-Models: Gemini Helium through the Interactions API for the first, second and
-fourth; Gemini Decision 2 through the Decisions API for the third, because it
-can answer one yes-or-no question per phrase in a single fast pass.
+Models: the first in MODELS that answers, through the Interactions API, for the
+writing and thinking; Gemini Decision 2 through the Decisions API for the
+phrases, because it can answer one yes-or-no question per phrase in a single
+fast pass; Gemini 3.8 Flash TTS for the voice.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import random
@@ -39,6 +43,8 @@ FALLBACK = os.environ.get("GEMINI_FALLBACK_MODEL", MODELS[-1])
 TIMEOUT_MS = int(os.environ.get("GEMINI_TIMEOUT_MS", "7000"))
 _working: list[str] = []          # first model that answered, remembered while warm
 _dead: set[str] = set()
+VOICE_MODEL = os.environ.get("GEMINI_VOICE_MODEL", "gemini-3.8-flash-tts")
+VOICE = os.environ.get("GEMINI_VOICE", "Achird")
 DECISION = os.environ.get("GEMINI_DECISION_MODEL", "gemini-decision-2")
 FEW = 12
 
@@ -117,6 +123,15 @@ def summarise(df: pd.DataFrame) -> str:
             out.append(f"- {c}: {k} values ({', '.join(f'{i} x{n}' for i, n in rep.items())}){blank}")
         else:
             out.append(f"- {c}: text, {k} different values{each}{blank}")
+    runs = []
+    for a in num:                      # a year, a date number: what happens along it, in tenths
+        if df[a].nunique() == len(df) >= 60:
+            part = pd.qcut(df[a], 10, labels=False)
+            for v in [n for n in num if n != a and df[n].nunique() > FEW][:4]:
+                m, lo = df.groupby(part)[v].mean(), df.groupby(part)[a].min()
+                runs.append(f"- average {v} along {a}: " + ", ".join(f"from {x:g}: {y:.4g}" for x, y in zip(lo, m)))
+    if runs:
+        out += ["", "In ten equal slices:"] + runs[:6]
     nests = []
     for a in df.columns:
         if not 2 <= df[a].nunique() < len(df):
@@ -157,12 +172,17 @@ def _checks_schema(lo: int, hi: int) -> dict[str, Any]:
 
 PLAN = {"type": "object", "required": ["problem", "kind", "outcome", "predictor", "parts", "checks"], "properties": {
     "problem": {"type": "string", "description": "empty if the sentence can be tested with these columns, otherwise say what is missing"},
-    "kind": {"type": "string", "enum": ["difference", "association"]},
+    "kind": {"type": "string", "enum": ["difference", "association", "same", "top"],
+             "description": "difference: one group is higher than another, including percentages and yes/no outcomes. "
+                            "association: two numbers rise or fall together, including change over years. "
+                            "same: two groups do not differ. top: one group is the highest of all groups"},
     "outcome": {"type": "string", "description": "exact column name of what is measured"},
     "outcome_yes": {"type": "string", "description": "only if the outcome is a yes/no text column: the value meaning yes"},
     "predictor": {"type": "string", "description": "exact column name of the groups, or of the other measurement"},
-    "high": {"type": "string", "description": "difference: the group value the sentence says is higher"},
+    "high": {"type": "string", "description": "difference, same, top: a group value, for difference and top the one said to be higher"},
     "low": {"type": "string", "description": "difference: the group value it is compared with, or empty for everyone else"},
+    "margin": {"type": "number", "description": "same only: the smallest gap, in the outcome's own units, that would matter in real life"},
+    "assigned": {"type": "string", "enum": ["yes", "no", "unknown"], "description": "yes only if somebody decided which rows got which value of the predictor, as in an experiment. no for things like species, sex, age, year, place"},
     "direction": {"type": "string", "enum": ["rises", "falls"], "description": "association: what the outcome does as the predictor rises"},
     "unit": {"type": "string", "description": "column naming the independent unit if rows are repeats of it, otherwise empty"},
     "parts": {"type": "array", "minItems": 2, "maxItems": 6, "items": {
@@ -180,7 +200,9 @@ data. You invent the checks that conclusion ought to survive but might not.
 You are hunting for what the usual test cannot see. Repeats of one animal
 counted as separate animals. A third column that drives both sides, so the
 pattern flips once like is compared with like. One site, plate or day carrying
-everything. A p-value that rounding decides.
+everything. A p-value that rounding decides. For change over time: one sudden
+jump being told as a steady trend, or a start year that was handpicked. For "no
+difference": opposite differences in two groups cancelling out.
 
 A check is one to three steps, run in order, built only from these:
 {VOCAB}
@@ -197,7 +219,8 @@ First read the sentence and say which columns it is about. Then split it into
 two to six parts, copying its exact words in order, so that each part can stand
 or fall alone. Role "who" is the thing being talked about, "claim" is what is
 said about it, "strength" is a number or a word like significantly, "cause" is
-any word implying one thing makes another happen, "scope" is how widely it is
+only the verb or joining word that says one thing makes another happen (causes,
+because, makes, leads to), "scope" is how widely it is
 said to apply.
 """
 
@@ -208,6 +231,19 @@ two more, only if the results raise a question the first round did not answer:
 for instance, whether two problems are really one, or whether something that
 held still holds inside the group that matters. Never repeat a check. An empty
 list is a good answer when the matter is settled.
+"""
+
+WHO = {"type": "object", "required": ["sentence"], "properties": {
+    "sentence": {"type": "string", "description": "one sentence, at most 28 words"}}}
+WHO_SYSTEM = """\
+Code has found the smallest set of rows it can whose removal makes a pattern in
+a table disappear. You are told what those rows have in common. Say in one plain
+sentence who they are and what that tells the person about their conclusion.
+
+Everyone reading is clever and nobody is a statistician. Use only numbers you
+are given. Do not say the conclusion is false: leaning on a few rows is a reason
+to look harder at them, not proof of a mistake. Never use the words significant,
+robust, outlier or confounded.
 """
 
 VERDICT = {"type": "object", "required": ["sentence", "why", "next"], "properties": {
@@ -255,6 +291,29 @@ def follow_up(df: pd.DataFrame, sentence: str, findings: list[dict[str, Any]]) -
     d, m = _ask(FOLLOW_SYSTEM, f"THE DATA\n{summarise(df)}\n\nTHE SENTENCE\n{sentence}\n\n"
                 f"WHAT HAPPENED\n{_results(findings)}", FOLLOW, "low")
     return d.get("checks", [])[:2], m
+
+
+def who(sentence: str, said: str, facts: list[dict[str, Any]], averages: list[str]) -> str:
+    """One sentence about the rows that matter most, from counts code made."""
+    lines = [f"- {f['here']} of them have {f['column']} = {f['level']} ({f['share']:.0%} of them, against "
+             f"{f['usual']:.0%} of the whole table)" for f in facts]
+    seen = f"THE SENTENCE\n{sentence}\n\nWHAT CODE FOUND\n{said}\n\nTHOSE ROWS\n" + "\n".join(lines + averages)
+    d, _ = _ask(WHO_SYSTEM, seen, WHO, "low")
+    bad = invented_numbers(d["sentence"], seen)
+    if bad:
+        raise GeminiError(f"it used numbers nobody computed: {bad}")
+    return d["sentence"].strip()
+
+
+def speak(text: str) -> tuple[bytes, str]:
+    """The heron's voice: sound bytes and their type."""
+    client = _client(timeout=25_000)         # kept in a name: it closes itself when dropped
+    it = client.interactions.create(
+        model=VOICE_MODEL, store=False, response_format={"type": "audio"},
+        input=[{"type": "user_input", "content": [{"type": "text", "text": text, "annotations": [
+            {"type": "speech_metadata", "style": "a wise, kind, slightly amused old bird giving a friend honest news"}]}]}],
+        generation_config={"speech_config": [{"voice": VOICE}]})
+    return base64.b64decode(it.output_audio.data), it.output_audio.mime_type or "audio/wav"
 
 
 # ------------------------------------------------------- judging the phrases

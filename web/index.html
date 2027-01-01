@@ -22,10 +22,18 @@
       <button class="plain" id="skip" hidden>Skip to the answer</button>
     </div>
 
+    <section class="guess" id="guess" aria-label="Your guess" hidden></section>
+
     <figure id="figure">
-      <canvas id="plot" role="img" aria-label="The data behind the sentence"></canvas>
+      <div class="stage" id="stage"><canvas id="plot" role="img" aria-label="The data behind the sentence"></canvas></div>
       <figcaption><span id="caption"></span><span class="key" id="key"></span></figcaption>
     </figure>
+
+    <form class="ask" id="ask" hidden>
+      <label for="askText" id="askLabel">Ask this data something else</label>
+      <div class="row"><input id="askText" maxlength="300" autocomplete="off"><button class="primary" type="submit">Try to break it</button></div>
+      <div class="ideas" id="ideas"></div>
+    </form>
 
     <section class="others">
       <h2>Try another sentence</h2>
@@ -49,9 +57,11 @@
       <h2>Who decides what</h2>
       <p><span class="b">Blue is Gemini.</span> It reads the sentence, finds the columns it is about, and invents checks the conclusion ought to survive. When a check breaks, it judges which words no longer stand.</p>
       <p><span class="r">Red is code.</span> Plain arithmetic runs every check and decides. Nothing can be struck out unless code says a check failed.</p>
+      <p>Wade is the heron. He stands on whatever line the data draws, so he is as steady as the conclusion is. He decides nothing. Every wobble is a result that code has already worked out.</p>
       <p>Every check sits an exam before it may accuse anyone. We plant a real effect in a copy of the data, and if the check loses that too, its result is set aside. If it removes rows, it also has to do more damage than removing the same number at random.</p>
+      <p>The guessing game asks how few rows hold a pattern up. For two averages the answer is exact. For a trend it is the smallest set our search found, so we say “at most”. Leaning on a few rows is a reason to look at them, not proof of a mistake. The question comes from <a href="https://arxiv.org/abs/2011.14999">Broderick, Giordano and Meager</a>.</p>
     </section>
-    <footer>The penguin data is real: collected by Dr Kristen Gorman and the Palmer Station LTER, published as palmerpenguins. The mice, plates and assays are made up, with a known fault in each.</footer>
+    <footer>The penguin data is real: collected by Dr Kristen Gorman and the Palmer Station LTER, published as palmerpenguins. The Berkeley admissions are rebuilt from the counts Bickel, Hammel and O’Connell published in 1975. The Nile flows were recorded at Aswan from 1871 to 1970. The mice are made up, with a known fault.</footer>
   </main>
 
   <aside class="margin" aria-label="The referee's notes">
@@ -61,6 +71,7 @@
   </aside>
 </div>
 <script src="/web/plot.js"></script>
+<script src="/web/wade.js"></script>
 <script src="/web/app.js"></script>
 </body>
 </html>

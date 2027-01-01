@@ -13,20 +13,21 @@ import time
 import urllib.error
 import urllib.request
 from collections import defaultdict, deque
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from referee import engine, gemini                      # noqa: E402
-from referee.claims import Claim, of, prepare           # noqa: E402
+from referee import engine, gemini, weight               # noqa: E402
+from referee.claims import Claim, of, prepare, sensible_margin   # noqa: E402
 
 DATA = ROOT / "data"
 MAX_ROWS, MAX_COLS, MAX_BYTES = 20_000, 60, 2_000_000
@@ -61,15 +62,40 @@ app.add_middleware(VercelPath)
 PER_MINUTE = int(os.environ.get("LIMIT_PER_MINUTE", "6"))
 PER_DAY = int(os.environ.get("LIMIT_PER_DAY", "400"))
 _recent: dict[str, deque] = defaultdict(deque)
+_small: dict[str, deque] = defaultdict(deque)     # the cheaper calls that follow a run
+
+# Gemini's most recent plan for each built-in example. If Google is busy when
+# a visitor presses the button, the last one is used and the page says so.
+# recorded.json, made by trial/record_examples.py, does the same after a restart.
+_plans: dict[tuple[str, str], dict[str, Any]] = {}
+if (DATA / "recorded.json").exists():
+    for _r in json.loads((DATA / "recorded.json").read_text()):
+        _plans[(_r["demo"], _r["sentence"])] = _r["plan"]
+_sounds: dict[str, tuple[bytes, str]] = {}
 _day = {"date": "", "n": 0}
 
 
+def _who(request: Request) -> str:
+    return request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
+
+
+def _ease(request: Request) -> None:
+    """A looser brake on the calls that only ever follow a run."""
+    q, now = _small[_who(request)], time.time()
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= PER_MINUTE * 5:
+        raise HTTPException(429, "That is a lot in one minute. Wait a moment, then try again.")
+    q.append(now)
+
+
 def _brake(request: Request) -> None:
-    who = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
+    who = _who(request)
     now, today = time.time(), time.strftime("%Y-%m-%d", time.gmtime())
     if _day["date"] != today:
         _day.update(date=today, n=0)
         _recent.clear()
+        _small.clear()
     q = _recent[who]
     while q and now - q[0] > 60:
         q.popleft()
@@ -118,6 +144,14 @@ class NextRequest(Source):
     ticket: str = Field(max_length=200_000)
 
 
+class WeighRequest(Source):
+    ticket: str | None = Field(default=None, max_length=200_000)
+
+
+class SayRequest(BaseModel):
+    ticket: str = Field(max_length=4_000)
+
+
 def _sheet(url: str) -> str:
     """A public Google Sheet. Only the ID is taken from what was typed, so this
     can never be pointed at any other address."""
@@ -159,13 +193,52 @@ def _load(s: Source) -> pd.DataFrame:
     return df
 
 
+def _runner_up(reading: dict[str, Any], df: pd.DataFrame) -> str:
+    try:
+        c = Claim("difference", reading["outcome"], reading["predictor"], high=str(reading.get("high") or ""),
+                  outcome_yes=str(reading.get("outcome_yes") or ""))
+        w = prepare(df, c)
+    except (KeyError, ValueError):
+        return ""
+    g = w[w["_x"] == 0].groupby(w[c.predictor].astype(str))["_y"].agg(["mean", "size"])
+    g = g[g["size"] >= 3]
+    return str(g["mean"].idxmax()) if len(g) else ""
+
+
+def _ready(df: pd.DataFrame, c: Claim) -> tuple[pd.DataFrame, Claim]:
+    w = prepare(df, c)
+    return w, (replace(c, margin=sensible_margin(w, c.margin)) if c.kind == "same" else c)
+
+
+_CAUSE = re.compile(r"\b(caus\w*|because|mak(?:es?|ing)|made|due|leads?|led|drives?|drove|results?|thanks|responsible|"
+                    r"rais(?:es?|ed)|lowers?|lowered|boost\w*|improv\w*|reduc\w*|increas\w*|decreas\w*|helps?|hurts?|prevent\w*|effect)\b", re.I)
+
+
+def _cause(reading: dict[str, Any], parts: list[dict[str, Any]], c: Claim) -> list[dict[str, Any]]:
+    """A table nobody randomised cannot show that one thing makes another
+    happen, however strong the pattern. Gemini says whether anyone assigned the
+    groups and which words claim a cause; code checks that those words do."""
+    hit = [i for i, p in enumerate(parts) if p["role"] == "cause" and _CAUSE.search(p["text"])]
+    if not hit or reading.get("assigned") != "no":
+        return []
+    said = " and ".join(f"\u201c{parts[i]['text']}\u201d" for i in hit)
+    return [{"name": "cause", "noticed": f"{said} says one thing makes the other happen.", "verdict": "wording",
+             "did": "", "steps": [], "after": None, "exam": None, "frame": None, "strikes": hit,
+             "note": f"Nobody decided the {c.predictor} of each row, so this table can show that two things go together, "
+                     "not that one makes the other happen."}]
+
+
 def _claim(reading: dict[str, Any], df: pd.DataFrame) -> Claim:
     if str(reading.get("problem") or "").strip() and reading.get("outcome") not in df.columns:
         raise ValueError(str(reading["problem"])[:300])
     unit = reading.get("unit") or ""
-    return Claim(kind=reading.get("kind", ""), outcome=reading.get("outcome", ""),
+    kind, low = reading.get("kind", ""), str(reading.get("low") or "")
+    if kind == "top":                # the highest of all has to beat whoever comes second
+        kind, low = "difference", _runner_up(reading, df)
+    margin = reading.get("margin")
+    return Claim(kind=kind, outcome=reading.get("outcome", ""),
                  predictor=reading.get("predictor", ""), high=str(reading.get("high") or ""),
-                 low=str(reading.get("low") or ""), direction=-1 if reading.get("direction") == "falls" else 1,
+                 low=low, margin=abs(float(margin)) if isinstance(margin, (int, float)) else 0.0, direction=-1 if reading.get("direction") == "falls" else 1,
                  outcome_yes=str(reading.get("outcome_yes") or ""), unit=unit if unit in df.columns else "")
 
 
@@ -200,33 +273,15 @@ def health():
             "key_present": bool(os.environ.get("GEMINI_API_KEY"))}
 
 
-@app.get("/api/selftest")
-def selftest():
-    """Which models answer from here, and how fast. No secrets: only the kind
-    of error and its first line, with anything key-shaped removed."""
-    from google import genai
-
-    client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY", ""), http_options={"timeout": 5000})
-    out: dict[str, Any] = {"order": gemini._order(), "timeout_ms": gemini.TIMEOUT_MS}
-    for model in gemini.MODELS:
-        started = time.time()
-        try:
-            got = client.interactions.create(model=model, input="Say hello.", store=False).output_text
-            out[model] = {"ok": True, "got": str(got)[:60], "s": round(time.time() - started, 1)}
-        except Exception as exc:                      # noqa: BLE001 - this endpoint exists to report them
-            out[model] = {"ok": False, "s": round(time.time() - started, 1),
-                          "error": re.sub(r"AIza[\w-]+", "[key]", f"{type(exc).__name__}: {exc}")[:220]}
-    return out
-
-
 @app.get("/api/demos")
 def demos():
     out = []
     for d in DEMOS.values():
-        c = Claim(**d["claim"])
-        w = prepare(pd.read_csv(DATA / d["file"]), c)
-        out.append({k: d[k] for k in ("key", "sentence", "about", "real")}
-                   | {"plot": engine.base_plot(w, c), "base": of(w, c).as_dict()})
+        if d.get("hidden"):
+            continue
+        w, c = _ready(pd.read_csv(DATA / d["file"]), Claim(**d["claim"]))
+        out.append({k: d.get(k) for k in ("key", "sentence", "about", "real", "thing", "ask")}
+                   | {"kind": c.kind, "plot": engine.base_plot(w, c), "base": of(w, c).as_dict()})
     return {"demos": out}
 
 
@@ -235,41 +290,46 @@ def make_plan(req: PlanRequest, request: Request):
     """Gemini reads the sentence and invents checks. Code runs all of them."""
     df, sentence = _load(req), " ".join(req.sentence.split())
     _brake(request)
+    earlier, spot = False, (req.demo or "", sentence)
     try:
         reading, model = gemini.plan(df, sentence)
-    except gemini.GeminiError as exc:
-        raise _busy(exc) from None
     except Exception as exc:                          # noqa: BLE001 - never a blank page
-        raise _busy(exc) from None
+        if not req.demo or spot not in _plans:
+            raise _busy(exc) from None
+        print(f"using an earlier plan: {exc}", file=sys.stderr)
+        reading, model, earlier = _plans[spot], None, True
     try:
-        c = _claim(reading, df)
-        w = prepare(df, c)
+        w, c = _ready(df, _claim(reading, df))
     except ValueError as exc:
         raise HTTPException(422, f"I could not match that sentence to this table: {exc}.") from None
+    if req.demo and not earlier and len(_plans) < 200:
+        _plans[spot] = reading
     base = of(w, c)
     parts = gemini.tidy_parts(sentence, reading.get("parts"))
     out = {"claim": c.as_dict(), "parts": parts, "base": base.as_dict(), "plot": engine.base_plot(w, c),
-           "model": model, "findings": [], "stands": base.holds}
+           "model": model, "earlier": earlier, "findings": [], "stands": base.holds}
     if not base.holds:
         return out | {"ticket": None}
     seen: set[str] = set()
     out["findings"], out["decision_model_used"] = _judge(reading.get("checks") or [], w, c, base, sentence, parts, seen)
+    out["findings"] += _cause(reading, parts, c)
     out["ticket"] = _ticket({"sentence": sentence, "claim": c.as_dict(), "parts": parts, "seen": sorted(seen),
                              "rows": len(w), "findings": [_brief(f) for f in out["findings"]]})
     return out
 
 
 @app.post("/api/followup")
-def followup(req: NextRequest):
+def followup(req: NextRequest, request: Request):
     """Gemini sees what happened and may ask up to two more questions."""
     t, df = _open(req.ticket), _load(req)
+    _ease(request)
     if t.get("done"):
         raise HTTPException(409, "The follow-up for this run has already been done.")
     c = Claim(**t["claim"])
     w = prepare(df, c)
     try:
         raw, _ = gemini.follow_up(df, t["sentence"], t["findings"])
-    except gemini.GeminiError as exc:
+    except Exception as exc:                          # noqa: BLE001 - a follow-up is a bonus
         print(f"no follow-up: {exc}", file=sys.stderr)
         raw = []
     more, _ = _judge(raw, w, c, of(w, c), t["sentence"], t["parts"], set(t["seen"]))
@@ -279,21 +339,73 @@ def followup(req: NextRequest):
     return {"findings": more, "ticket": _ticket(t)}
 
 
+@app.post("/api/weigh")
+def weigh(req: WeighRequest, request: Request):
+    """How few rows is this resting on, and who are they? An example's own
+    sentence needs no ticket, so this can run while Gemini is still reading."""
+    _ease(request)
+    if req.ticket:
+        t = _open(req.ticket)
+        if "claim" not in t:
+            raise HTTPException(400, "That ticket is for something else.")
+        sentence, c, df = t["sentence"], Claim(**t["claim"]), _load(req)
+    elif req.demo in DEMOS:
+        sentence, c, df = DEMOS[req.demo]["sentence"], Claim(**DEMOS[req.demo]["claim"]), _load(req)
+    else:
+        raise HTTPException(400, "Run a check first.")
+    w, c = _ready(df, c)
+    if c.kind == "same":
+        raise HTTPException(422, "There is no pattern here to hold up.")
+    d = weight.weigh(w, c, engine.sample_rows(w))
+    gone = d.pop("gone", None)
+    d["note"], d["story"] = weight.say(d, c), None
+    if gone and len(gone) >= 5:          # the average of one or two rows would be the rows themselves
+        mask = w.index.isin(gone)
+        avgs = [f"- average {n}: {w.loc[mask, k].mean():.4g} in those rows, {w.loc[~mask, k].mean():.4g} in the rest"
+                for n, k in ((c.outcome, "_y"), (c.predictor, "_x")) if k == "_y" or c.kind == "association"]
+        try:
+            d["story"] = gemini.who(sentence, d["note"], d["who"], avgs)
+        except Exception as exc:                      # noqa: BLE001 - the numbers stand without it
+            print(f"no story: {exc}", file=sys.stderr)
+    return d
+
+
+@app.post("/api/say")
+def say(req: SayRequest, request: Request):
+    """The verdict, read aloud. Only text this server wrote can be spoken."""
+    text = _open(req.ticket).get("say")
+    if not text:
+        raise HTTPException(400, "There is nothing to read out.")
+    if text not in _sounds:
+        _ease(request)
+        try:
+            sound = gemini.speak(text)
+        except Exception as exc:                      # noqa: BLE001 - the page falls back to the browser's voice
+            raise _busy(exc) from None
+        if len(_sounds) > 40:
+            _sounds.clear()
+        _sounds[text] = sound
+    body, kind = _sounds[text]
+    return Response(body, media_type=kind)
+
+
 @app.post("/api/verdict")
-def last_word(req: NextRequest):
+def last_word(req: NextRequest, request: Request):
     """The sentence this data does support."""
     t = _open(req.ticket)
+    _ease(request)
     failed = any(f["verdict"] in engine.FAILS for f in t["findings"])
     try:
         v = gemini.verdict(t["sentence"], t["findings"], t["rows"])
-    except gemini.GeminiError as exc:
+    except Exception as exc:                          # noqa: BLE001 - code's own words will do
         print(f"plain verdict used: {exc}", file=sys.stderr)
         v = {"sentence": "This data does not settle it." if failed else t["sentence"],
              "why": next((f["note"] for f in t["findings"] if f["verdict"] in engine.FAILS),
                          "Nothing that was tried could break it."), "next": "", "model": None}
     if not failed:
         v["sentence"] = t["sentence"]          # nothing broke, so nobody gets to reword it
-    return v | {"failed": failed}
+    aloud = f"{v['sentence']} {v['why']}" if failed else f"It stands. {v['why']}"
+    return v | {"failed": failed, "voice": _ticket({"say": aloud[:600]})}
 
 
 @app.get("/")
