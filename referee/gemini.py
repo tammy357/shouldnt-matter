@@ -242,6 +242,9 @@ sentence who they are and what that tells the person about their conclusion.
 The counts describe only the rows that were taken away. They say nothing about
 everyone else in those groups, so never write that a whole group did or was
 something. Say "leans on", never "depends entirely on". Write numbers as digits.
+Every count is a count of rows. One animal or person can own several rows, so
+write "8 of the 11 rows are treated mice", never "8 mice". Turn column names into
+ordinary words, and never write "equal to".
 
 Do not say whether the number is large or small, and never write "just", "only",
 "handful" or "few" about it. When it is more than a quarter of the rows, say the
@@ -286,6 +289,7 @@ halves plainly, and describe the check that was really run:
   settle it is more Ys, not more repeats of the same ones.
 - "Leave out each Y in turn": the pattern leans on that one Y.
 Save "cannot establish" for when there is too little data.
+Turn column names into ordinary words: "mouse", not "mouse id".
 If a check found one sudden jump, say there was one and when, and that there is
 no steady trend.
 
