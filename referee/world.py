@@ -17,6 +17,7 @@ import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import Counter
 from typing import Any
@@ -129,6 +130,10 @@ def _year(date: Any) -> int:
     return int(hit[1]) if hit else 0
 
 
+def _host(url: str) -> str:
+    return re.sub(r"^www\.", "", urllib.parse.urlsplit(url).hostname or "") or "Data Commons"
+
+
 def _numbers(ids: list[str], where: str) -> dict[str, dict[str, Any]]:
     """The latest value of each series in every place, from one source per
     series: whichever covers the most places."""
@@ -152,7 +157,7 @@ def _numbers(ids: list[str], where: str) -> dict[str, dict[str, Any]]:
             if best is None or rank > best["rank"]:
                 info = facets.get(fid) or {}
                 best = {"rank": rank, "values": fresh, "from": min(years), "to": newest, "unit": str(info.get("unit") or ""),
-                        "source": str(info.get("importName") or "Data Commons"), "url": str(info.get("provenanceUrl") or "")}
+                        "source": str(info.get("importName") or "") or _host(str(info.get("provenanceUrl") or "")), "url": str(info.get("provenanceUrl") or "")}
         if best:
             out[sv] = best
     return out

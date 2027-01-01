@@ -42,6 +42,8 @@ Gemini never returns a verdict. Code never guesses.
 
 You can ask your own question of any built-in table, paste a CSV, or link a Google Sheet.
 
+**No data at all?** Type a claim about countries or US states, such as "Countries where more people use the internet have fewer children." Gemini works out what to look up and picks from the series that Google Data Commons actually returns. Code fetches the numbers, takes each column from the single source that covers the most places, drops stale years, and adds region and income-style bands so like can be compared with like. The original source of every column is named under the chart. Then it goes through the same checks as any other table. Results are about places, not about the people in them.
+
 ## The fewest rows
 
 The question is [Broderick, Giordano and Meager's](https://arxiv.org/abs/2011.14999): can dropping a little data change the conclusion? For two averages the answer here is exact. For a trend it is the smallest set two searches could find, so the page says "at most" ([Freund and Hopkins](https://arxiv.org/abs/2307.16315) show why that matters).
@@ -70,6 +72,7 @@ Reproduce it with `python trial/exam_trial.py`. This measures the half that deci
 - **Gemini through the Interactions API**, with structured output and a low thinking level, for steps 1, 4 and 6 and for saying who the load-bearing rows are. The app tries a list of models in order, starting with Gemini 3.5 Flash-Lite because it answers fastest, and remembers which one replied
 - **Gemini Decision 2** through the Decisions API, for step 5
 - **Gemini 3.8 Flash TTS** for Wade's voice, if you ask him to read the verdict. If it is busy, the browser's own voice is used
+- **Google Data Commons** (REST v2: resolve, observation, node) for public statistics when the visitor has no data
 - **Google Sheets**: paste a link to any shared Sheet as your data
 
 ## Run it
@@ -83,7 +86,7 @@ export GEMINI_API_KEY=...            # stays on the server
 
 Open http://127.0.0.1:8000. Tests need no key: `pip install pytest httpx`, then `python -m pytest tests`.
 
-To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Optional: `GEMINI_MODELS` (comma separated, tried in order), `GEMINI_TIMEOUT_MS`, `GEMINI_DECISION_MODEL`, `GEMINI_VOICE_MODELS`, `GEMINI_VOICE`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
+To deploy, import the repo into Vercel and set `GEMINI_API_KEY`. Set `DATA_COMMONS` to a free [Data Commons key](https://apikeys.datacommons.org) to switch on public data; without it that part of the page stays hidden. Optional: `GEMINI_MODELS` (comma separated, tried in order), `GEMINI_TIMEOUT_MS`, `GEMINI_DECISION_MODEL`, `GEMINI_VOICE_MODELS`, `GEMINI_VOICE`, `LIMIT_PER_MINUTE`, `LIMIT_PER_DAY`.
 
 ## What it does not do
 
@@ -96,6 +99,6 @@ Using an AI agent to try to falsify a hypothesis is not new: see [POPPER](https:
 - The idea grew out of the author's earlier preprint on machine-learned transition states, where mirror-image errors passed the standard metrics. The code here is new and was written during the hackathon. No file was carried over.
 - Claude was used as an AI coding assistant. At runtime the app calls only Google's Gemini API.
 - Libraries: FastAPI, uvicorn, pandas, NumPy, SciPy, pydantic, google-genai. Fonts: Besley and Atkinson Hyperlegible (SIL Open Font License). No starter template. Wade is an original character, drawn in code for this project.
-- `penguins.csv` is real data from Gorman, Williams and Fraser (2014), published as [palmerpenguins](https://allisonhorst.github.io/palmerpenguins/) under CC0. `berkeley.csv` is rebuilt, one row per application, from the counts published by Bickel, Hammel and O'Connell (Science, 1975) for the six largest departments. `nile.csv` is the yearly flow of the Nile at Aswan, 1871 to 1970, public domain (Cobb, Biometrika, 1978). The three `demo_` files are made up, each with a known fault.
+- `penguins.csv` is real data from Gorman, Williams and Fraser (2014), published as [palmerpenguins](https://allisonhorst.github.io/palmerpenguins/) under CC0. `berkeley.csv` is rebuilt, one row per application, from the counts published by Bickel, Hammel and O'Connell (Science, 1975) for the six largest departments. `nile.csv` is the yearly flow of the Nile at Aswan, 1871 to 1970, public domain (Cobb, Biometrika, 1978). Public statistics are fetched live through Google Data Commons and credited to their original source on the page. The three `demo_` files are made up, each with a known fault.
 
 MIT licence.
