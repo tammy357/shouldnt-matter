@@ -108,7 +108,7 @@ would test it, with one row per country, or one row per US state.
 
 where: countries, unless the sentence is about places inside the United States.
 measures: the one or two things the sentence is about. One is enough when it
-compares regions ("African countries have younger populations"), because every
+compares regions ("people live longer in Europe than elsewhere"), because every
 table comes with a region column.
 also: up to two other things that could drive both sides, such as income per
 person, so the claim can be tested among similar places.
