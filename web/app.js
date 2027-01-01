@@ -75,6 +75,7 @@ function calmCaption() {
   if (base && base.p != null) caption(base.holds ? `${base.n} rows. If there were nothing going on, luck alone would do this ${luck(base.p)} of the time.` : "");
 }
 async function act(f, b) {
+  shown = f;
   document.querySelectorAll(".note.playing").forEach(n => n.classList.remove("playing")); b.classList.add("playing");
   await plot.reset(300); key(f.frame && f.frame.names); caption(f.did ? words(f.did) + "." : "");
   return plot.play(f, caption);
@@ -140,13 +141,13 @@ async function weighAct(d, id) {
 }
 
 // ---- a run
-let busy = false, decisive = null;
+let busy = false, decisive = null, shown = null;   // shown: the check the chart is on now
 function lock(on) { busy = on; $("run").disabled = on; $("skip").hidden = !on; document.querySelectorAll("#list button,#own button,#ask button,#world button").forEach(x => { x.disabled = on; }); }
 
 let tourNo = 0;
 async function run(how) {
   const show = !!how && how.show === true; if (!show) endTour();
-  const id = ++runNo; rush = false; decisive = null; lock(true); $("skip").hidden = true;
+  const id = ++runNo; rush = false; decisive = shown = null; lock(true); $("skip").hidden = true;
   $("notes").textContent = ""; $("answer").hidden = true; $("guess").hidden = true; guess = null; setSentence(sentence);
   wade.climb(); wade.strain(0); wade.mood("think", "Hmm. Let me read that.");
   const own = demo && src.demo === demo.key && sentence === demo.sentence;
@@ -213,7 +214,8 @@ async function run(how) {
     status(`${ran} ${ran === 1 ? "check" : "checks"} run. ${bad ? bad + (bad === 1 ? " broke" : " broke") + " the conclusion." : "None broke the conclusion."} Press any note to see it again.`);
     answer(v, bad); tell(`Result for "${sentence}": ${ran} checks run, ${bad} broke it. ${bad ? (v ? `The truer sentence now on screen: ${v.sentence} ${v.why || ""}` : "This data does not settle it.") : "It stands. Nothing we tried could break it."} Tell them in your own words, in two short sentences, and offer to test another.`); if ($("claim").getBoundingClientRect().top < 0) $("claim").scrollIntoView({ behavior: CALM ? "auto" : "smooth", block: "start" });
     wade.mood(bad ? "idle" : "proud", bad ? "There. That's truer." : "It stands. So do I.", 5000);
-    if (decisive && (rush || bad > 1)) setTimeout(() => { if (id === runNo && !busy) replay(...decisive); }, 900);
+    // End on the picture that broke it, not on whichever check happened to run last.
+    if (decisive && shown !== decisive[0]) setTimeout(() => { if (id === runNo && !busy) replay(...decisive); }, 900);
   } catch (e) { if (id === runNo) { $("guess").hidden = true; status(e.message, true); tell(`The test did not finish: ${e.message}`); wade.mood("idle", "Try me again.", 4000); } }
   finally { clearInterval(clock); if (id === runNo) { lock(false); $("run").textContent = "Run it again"; } }
 }
