@@ -60,6 +60,14 @@ class NotFound(ValueError):
     """Nothing suitable. The message is written for the person who asked."""
 
 
+class NotMeasured(NotFound):
+    """The right thing to ask for, but the catalogue does not hold it that way."""
+
+    def __init__(self, message: str, tried: list[str]):
+        super().__init__(message)
+        self.tried = tried
+
+
 class Unreachable(RuntimeError):
     pass
 
@@ -207,7 +215,18 @@ def _column(label: str, taken: list[str]) -> str:
 
 
 def find(sentence: str) -> dict[str, Any]:
-    want, _ = gemini._ask(WANTED_SYSTEM, f"THE SENTENCE\n{sentence}", WANTED, "low")
+    """One second chance: if nobody publishes the median age of every country,
+    the share of people under 15 tests the same sentence."""
+    try:
+        return _find(sentence)
+    except NotMeasured as exc:
+        return _find(sentence, "\n\nALREADY TRIED, AND NOT PUBLISHED FOR THESE PLACES\n" + "\n".join(exc.tried)
+                     + "\n\nAsk for a different, commonly published statistic that tests the same words, such as a share of people "
+                       "above or below an age instead of a median age. Keep whatever was not listed as tried.")
+
+
+def _find(sentence: str, more: str = "") -> dict[str, Any]:
+    want, _ = gemini._ask(WANTED_SYSTEM, f"THE SENTENCE\n{sentence}{more}", WANTED, "low")
     if str(want.get("problem") or "").strip():
         raise NotFound(str(want["problem"]).strip()[:300])
     where = want["where"] if want.get("where") in PLACES else "countries"
@@ -249,9 +268,10 @@ def find(sentence: str) -> dict[str, Any]:
         have[sv] = {**have[sv], "values": kept}
     missing = [m["label"] for m in main if m["label"] not in chosen]
     if missing:
-        raise NotFound(f"I could not find public numbers for {' or '.join(missing)} across "
+        raise NotMeasured(f"I could not find public numbers for {' or '.join(missing)} across "
                        f"{'US states' if where == 'us_states' else 'countries'}. The catalogue offered {len(ids)} series and "
-                       f"{sum(len(a) for a in allowed.values())} had enough places. Try saying it another way.")
+                       f"{sum(len(a) for a in allowed.values())} had enough places. Try saying it another way.",
+                          [f"- {m['label']} ({m['search']})" for m in main if m["label"] in missing])
     if len({chosen[m["label"]] for m in main}) < len(main):
         raise NotFound("Both halves of that sentence led to the same numbers, so there is nothing to compare.")
 

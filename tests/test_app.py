@@ -452,6 +452,18 @@ def _asks(problem="", pick="Net_Percent"):
     return ask
 
 
+def test_a_missing_statistic_gets_one_other_try(monkeypatch):
+    asked = []
+
+    def ask(system, prompt, schema, think):
+        asked.append(prompt)
+        return _asks(pick="Net_Percent" if "ALREADY TRIED" in asked[0] + prompt or len(asked) > 2 else "")(system, prompt, schema, think)
+    monkeypatch.setattr(world, "_call", _commons)
+    monkeypatch.setattr(world.gemini, "_ask", ask)
+    assert world.find("Countries with more internet have fewer births.")["rows"] > 20
+    assert len(asked) == 4 and "internet use" in asked[2].split("ALREADY TRIED")[1]
+
+
 def test_a_head_count_is_divided_by_population(monkeypatch):
     def call(path, body):
         if path != "observation":
