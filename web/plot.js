@@ -159,8 +159,9 @@ class Plot {
     this.box = { X, Y };
     g.font = "15px Atkinson, Verdana, sans-serif"; g.lineWidth = 1;
     const ticks = ([a, b], n) => { const s = (b - a) / n, m = 10 ** Math.floor(Math.log10(s)), q = [1, 2, 5, 10].find(k => k * m >= s) * m, o = []; for (let v = Math.ceil(a / q) * q; v <= b; v += q) o.push(+v.toPrecision(10)); return o; };
-    const plain = v => v.toLocaleString("en-GB", { useGrouping: Math.abs(v) >= 10000 || !Number.isInteger(v) });
-    const tall = v => this.p.binary ? Math.round(v * 100) + "%" : v.toLocaleString("en-GB");
+    const short = v => v.toLocaleString("en-GB", { notation: "compact", maximumSignificantDigits: 3 });
+    const plain = v => Math.abs(v) >= 100000 ? short(v) : v.toLocaleString("en-GB", { useGrouping: Math.abs(v) >= 10000 || !Number.isInteger(v) });
+    const tall = v => this.p.binary ? Math.round(v * 100) + "%" : Math.abs(v) >= 100000 ? short(v) : v.toLocaleString("en-GB");
     if (this.axis) {
       g.textAlign = "right"; g.textBaseline = "middle";
       for (const v of ticks(this.axis.y, 5)) { if (this.p.binary && (v < 0 || v > 1)) continue; const y = Y((v - this.axis.y[0]) / (this.axis.y[1] - this.axis.y[0])); g.strokeStyle = RULE; g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke(); g.fillStyle = GRAPHITE; g.fillText(tall(v), L - 9, y); }

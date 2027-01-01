@@ -243,6 +243,10 @@ The counts describe only the rows that were taken away. They say nothing about
 everyone else in those groups, so never write that a whole group did or was
 something. Say "leans on", never "depends entirely on". Write numbers as digits.
 
+When it took more than a quarter of the rows, the pattern is widely shared: say
+that, and never write "just" or "only" about the number. When it took a handful,
+say how few they were.
+
 Everyone reading is clever and nobody is a statistician. Use only numbers you
 are given. Do not say the conclusion is false: leaning on a few rows is a reason
 to look harder at them, not proof of a mistake. Never use the words significant,

@@ -36,7 +36,7 @@ FEWEST = 20
 MOST_BYTES = 30_000_000
 REGIONS = {
     "Northeast": "09 23 25 33 34 36 42 44 50", "Midwest": "17 18 19 20 26 27 29 31 38 39 46 55",
-    "South": "01 05 10 11 12 13 21 22 24 28 37 40 45 47 48 51 54", "West": "02 04 06 08 15 16 30 32 35 41 49 53 56"}
+    "South": "01 05 10 12 13 21 22 24 28 37 40 45 47 48 51 54", "West": "02 04 06 08 15 16 30 32 35 41 49 53 56"}
 REGION = {f"geoId/{code}": name for name, codes in REGIONS.items() for code in codes.split()}
 
 BANDS = {3: ["lowest third", "middle third", "highest third"],
@@ -165,6 +165,8 @@ def _numbers(ids: list[str], where: str) -> dict[str, dict[str, Any]]:
     for sv, block in (got.get("byVariable") or {}).items():
         by: dict[str, dict[str, tuple[int, float]]] = {}
         for place, e in (block.get("byEntity") or {}).items():
+            if where == "us_states" and place not in REGION:
+                continue                                    # the fifty: Washington DC and Puerto Rico also answer to "State"
             for f in e.get("orderedFacets") or []:
                 for o in (f.get("observations") or [])[-1:]:
                     if isinstance(o.get("value"), (int, float)) and np.isfinite(o["value"]):
