@@ -320,7 +320,7 @@ def who(sentence: str, said: str, facts: list[dict[str, Any]], averages: list[st
 
 def speak(text: str) -> tuple[bytes, str]:
     """The heron's voice: sound bytes and their type."""
-    client, last = _client(timeout=20_000), None
+    client, last = _client(timeout=20_000, api_version="v1beta"), None      # v1 answers 404 for voices
     for model in VOICE_MODELS:
         try:
             it = client.interactions.create(
