@@ -292,9 +292,11 @@ function showSources(list, what, gap) {
   box.append(ul, el("p", "", `Each dot is one of the ${what}, large and small counted alike. What is true of places need not be true of the people in them.`));
   if (gap) box.append(el("p", "gap", gap));
 }
+let offered = null;
 $("world").onsubmit = async e => {
   e.preventDefault(); if (busy) return; const s = $("worldText").value.trim() || $("worldText").placeholder;
   if (s.length < 8) { $("worldText").focus(); return status("Write a whole sentence about countries or US states.", true); }
+  if (offered && offered.offer === s) { const d = offered; $("answer").hidden = true; setSentence(s); return use(d, s); }
   endTour(); const id = ++runNo; lock(true); $("skip").hidden = true; $("notes").textContent = ""; $("answer").hidden = $("guess").hidden = true; showSources(null); key(); caption("");
   $("about").textContent = "Your claim, public data."; setSentence(s); $("figure").hidden = false; scrollTo({ top: 0, behavior: CALM ? "auto" : "smooth" });
   plot.blank(); wade.climb(); if (CLAIMS[s]) become(CLAIMS[s], s); wade.mood("think", "I'll go and look that up.", 6000); caption(""); key();
@@ -303,9 +305,21 @@ $("world").onsubmit = async e => {
   try { d = await (CLAIMS[s] ? ask("/api/found?claim=" + encodeURIComponent(s)) : post("/api/find", { sentence: s })); } catch (x) { if (id === runNo) { status(`${x.message} The claims listed under “No data?” all have numbers.`, true); tell(`The public data search failed: ${x.message}`); wade.mood("idle", "I couldn't find that one.", 5000); } }
   clearInterval(clock); if (id !== runNo) return; lock(false);
   if (!d) { src = demo = null; askAbout(null); $("run").disabled = true; return; }     // never test it on whatever was here before
+  if (d.offer) {                     // the nearest thing with numbers is a different claim, so ask first
+    src = demo = null; askAbout(null); $("run").disabled = true; offered = d; plot.blank(); wade.mood("idle", "Close, but not the same.", 5000);
+    status(`Google Data Commons has no numbers for ${d.missing} across ${d.thing}. Gemini found the closest claim it can test.`);
+    const a = $("answer"), b = el("button", "primary", "Test this instead"); b.type = "button"; a.textContent = ""; a.hidden = false;
+    a.append(el("p", "why", `There are no public numbers here for ${d.missing}. The closest claim I can test:`), el("p", "truer", d.offer), b);
+    b.onclick = () => { if (busy || offered !== d) return; $("worldText").value = d.offer; a.hidden = true; setSentence(d.offer); use(d, d.offer); };
+    tell(`There are no public numbers for ${d.missing}. The closest claim the page can test is: ${d.offer} Ask if they want that one. If yes, call test_claim with exactly those words and the_world.`);
+    return;
+  }
+  use(d, s);
+};
+function use(d, s) {
   src = { csv: d.csv }; demo = { thing: d.thing, who: CLAIMS[s] || d.who }; become(demo.who, s); thing = d.thing; base = null; askAbout({ thing: d.thing, sentence: s, ask: [] }); showSources(d.sources, d.thing, d.gap);
   $("about").textContent = `${many(d.rows)} ${d.thing}, from Google Data Commons.`; run();
-};
+}
 Object.keys(CLAIMS).forEach(s => { const b = el("button", "plain", s), d = el("div", "idea"); d.append(mini(CLAIMS[s], s), b); b.type = "button"; b.onclick = () => { $("worldText").value = s; $("world").requestSubmit(); }; $("worldIdeas").append(d); });
 
 function askAbout(d) {        // any sentence, same data

@@ -514,9 +514,31 @@ def test_a_missing_statistic_gets_one_other_try(monkeypatch):
         asked.append(prompt)
         return _asks(pick="Net_Percent" if "ALREADY TRIED" in asked[0] + prompt or len(asked) > 2 else "")(system, prompt, schema, think)
     monkeypatch.setattr(world, "_call", _commons)
-    monkeypatch.setattr(world.gemini, "_ask", ask)
-    assert world.find("Countries with more internet have fewer births.")["rows"] > 20
+    say = {"restated": "Countries with more phones have fewer births."}
+    monkeypatch.setattr(world.gemini, "_ask", lambda *k: (lambda d, m: (d | say, m))(*ask(*k)))
+    got = world.find("Countries with more internet have fewer births.")
+    assert got["rows"] > 20 and got["offer"] == say["restated"] and got["missing"] == "internet use"     # offered, never swapped in
     assert len(asked) == 4 and "internet use" in asked[2].split("ALREADY TRIED")[1]
+    asked.clear()
+    say["restated"] = "Countries with more internet have fewer births"
+    assert "offer" not in world.find("Countries with more internet have fewer births.")
+    asked.clear()
+    say["restated"] = ""
+    with pytest.raises(world.NotFound, match="internet use"):
+        world.find("Countries with more internet have fewer births.")
+
+
+def test_it_never_says_a_cause_was_ruled_out(monkeypatch):
+    f = run("penguins", S("compare_within", "species"))
+    wrote = []
+
+    def ask(system, prompt, schema, think):
+        wrote.append(prompt)
+        return {"sentence": "Male penguins are heavier.", "why": "Nobody decided the sex, so one did not make the other happen.", "next": ""}, "m"
+    monkeypatch.setattr(gemini, "_ask", ask)
+    v = gemini.verdict("Being male makes penguins fatter.", [f], 342)
+    assert len(wrote) == 2 and "has not ruled one out" in wrote[1]
+    assert "cannot show whether" in v["why"] and v["sentence"] == "Male penguins are heavier."
 
 
 def test_a_head_count_is_divided_by_population(monkeypatch):

@@ -294,7 +294,8 @@ headline that sounds like good news when checks broke is the one mistake you
 must not make here. Lead with what the broken checks show. If they mean the
 data cannot establish the claim at all, say exactly that. If a check showed the
 pattern reversing once like is compared with like, say that. Never claim a
-cause.
+cause, and never deny one either: a table that cannot show a cause has not shown
+there is none. Write "this table cannot show that", never "did not make".
 why: what went wrong, or what it survived, in everyday words.
 next: the one new thing to collect or record that would settle it. Never suggest
 a check that has already been run. When the pattern vanished or reversed among
@@ -485,6 +486,9 @@ def invented_numbers(text: str, evidence: str) -> list[str]:
     return [x for x in _NUM.findall(text) if float(x) not in known]
 
 
+_DENIES = re.compile(r"\b(?:did|does|do)(?:\s+not|n['\u2019]t)\s+(?:actually |itself |really |directly )?(?:make|cause|drive|create|lead to)\b", re.I)
+
+
 def says(sentence: str, facts: list[str]) -> list[str]:
     """Which of code's facts the new sentence fails to say. A second model reads
     it cold, because the writer is the worst judge of its own sentence."""
@@ -514,14 +518,23 @@ def verdict(sentence: str, findings: list[dict[str, Any]], rows: int, facts: lis
         text = " ".join(str(d.get(k, "")) for k in ("sentence", "why", "next"))
         bad = invented_numbers(text, seen)
         lost = [] if bad else says(d["sentence"], facts or [])
-        if not bad and not lost:
+        denies = _DENIES.search(text)
+        if not bad and not lost and not denies:
             break
+        if last and denies and not bad:          # "nobody assigned it, so it is not the cause" does not follow
+            for k in ("sentence", "why", "next"):
+                if _DENIES.search(d[k]):
+                    d[k] = {"sentence": " ".join(facts or []) or d[k], "why": "This table can show that two things go together. It cannot show whether one makes the other happen."}.get(k, "")
         if last and bad:
             raise GeminiError(f"it used numbers nobody computed: {bad}")
         if last:
-            print(f"verdict replaced, it never said: {lost}", file=sys.stderr)
-            d["sentence"] = " ".join(facts or [])
+            if lost:
+                print(f"verdict replaced, it never said: {lost}", file=sys.stderr)
+                d["sentence"] = " ".join(facts or [])
             break
+        if not bad and not lost:
+            ask = seen + f"\n\nYour last answer said \u201c{denies[0]}\u201d. This table cannot show a cause, but it has not ruled one out. Write it again without denying a cause."
+            continue
         ask = seen + (f"\n\nYour last answer used numbers that are not in these results: {', '.join(bad)}. Write it again without them." if bad else
                       f"\n\nYour last sentence was: {d['sentence']}\nA reader could not learn this from it: {' '.join(lost)} Write it again so they can. Do not copy that stiff wording: "
                       "say it the way the person would, reusing the words of their own sentence, in at most 26 words.")

@@ -60,9 +60,9 @@ flowchart TD
 | "These two species weigh the same" | equivalence: is the whole plausible gap smaller than half the usual spread? | females differ one way, males the other |
 | "Growing heavier **makes** flippers longer" | cause words fall unless somebody assigned the groups | |
 
-You can ask your own question of any built-in table, paste a CSV, or link a Google Sheet.
+You can ask your own question of any built-in table, paste a CSV, or link a Google Sheet. A sentence the table cannot answer is turned away, not matched to whatever column looks nearest.
 
-**No data at all?** Type a claim about countries or US states, such as "Countries where more people use the internet have fewer children." Gemini works out what to look up and picks from the series that Google Data Commons actually returns. Code fetches the numbers, always brings income along so that it gets tested, takes each column from the single source that covers the most places, drops stale years, and adds region and income-style bands so like can be compared with like. The original source of every column is named under the chart. Then it goes through the same checks as any other table. Results are about places, not about the people in them.
+**No data at all?** Type a claim about countries or US states, such as "Countries where more people use the internet have fewer children." Gemini works out what to look up and picks from the series that Google Data Commons actually returns. Code fetches the numbers, always brings income along so that it gets tested, takes each column from the single source that covers the most places, drops stale years, and adds region and income-style bands so like can be compared with like. The original source of every column is named under the chart. If nobody publishes what you asked about, Gemini finds the closest claim that can be tested and the page offers it in words that say what would really be measured. It is never swapped in quietly. Then it goes through the same checks as any other table. Results are about places, not about the people in them.
 
 ## The fewest rows
 

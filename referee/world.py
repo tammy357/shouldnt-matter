@@ -72,8 +72,9 @@ class NotFound(ValueError):
 class NotMeasured(NotFound):
     """The right thing to ask for, but the catalogue does not hold it that way."""
 
-    def __init__(self, message: str, tried: list[str]):
+    def __init__(self, message: str, tried: list[str], missing: str = ""):
         super().__init__(message)
+        self.missing = missing
         self.tried = tried
 
 
@@ -111,7 +112,9 @@ WANTED = {"type": "object", "required": ["problem", "mascot", "where", "measures
     "problem": {"type": "string", "description": "empty if statistics about places could test this sentence, otherwise one plain sentence saying why not"},
     "where": {"type": "string", "enum": list(PLACES)},
     "measures": {"type": "array", "minItems": 1, "maxItems": 2, "items": MEASURE},
-    "also": {"type": "array", "minItems": 0, "maxItems": 2, "items": MEASURE}}}
+    "also": {"type": "array", "minItems": 0, "maxItems": 2, "items": MEASURE},
+    "restated": {"type": "string", "description": "only when told that something was already tried: one plain sentence, in the style of the original, claiming exactly what the measures above measure. "
+                                                  "Copy the original unchanged if the measures mean the very same thing. Otherwise empty"}}}
 WANTED_SYSTEM = """\
 Someone has made a claim about the world. You decide which public statistics
 would test it, with one row per country, or one row per US state.
@@ -239,17 +242,23 @@ def _column(label: str, taken: list[str]) -> str:
 
 
 def find(sentence: str) -> dict[str, Any]:
-    """One second chance, when there is time for it: if nobody publishes the median age of every country,
-    the share of people under 15 tests the same sentence."""
+    """One second chance, when there is time for it. If nobody publishes doctors per country, health spending
+    might do, but that is a different claim. So it comes back as an offer, in words that say what would
+    really be tested, and nothing is tested until the person says yes."""
     began = time.monotonic()
     try:
         return _find(sentence)
     except NotMeasured as exc:
         if time.monotonic() - began > 18:
             raise
-        return _find(sentence, "\n\nALREADY TRIED, AND NOT PUBLISHED FOR THESE PLACES\n" + "\n".join(exc.tried)
+        got = _find(sentence, "\n\nALREADY TRIED, AND NOT PUBLISHED FOR THESE PLACES\n" + "\n".join(exc.tried)
                      + "\n\nAsk for a different, commonly published statistic that tests the same words, such as a share of people "
-                       "above or below an age instead of a median age. Keep whatever was not listed as tried.")
+                       "above or below an age instead of a median age. Keep whatever was not listed as tried. In restated, rewrite the sentence "
+                       "so that it claims only what your new measures really measure. Never call health spending doctors.")
+        offer = " ".join(str(got.get("restated") or "").split())[:200]
+        if len(offer) < 8:
+            raise exc from None                  # never test something else without saying so
+        return got if offer.lower().rstrip(".") == sentence.lower().rstrip(".") else got | {"offer": offer, "missing": exc.missing}
 
 
 def _find(sentence: str, more: str = "") -> dict[str, Any]:
@@ -311,7 +320,7 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
         raise NotMeasured(f"I could not find public numbers for {' or '.join(missing)} across "
                        f"{'US states' if where == 'us_states' else 'countries'}. "
                           + (f"The nearest it holds: {'; '.join(near)}. " if near else "") + "Try saying it another way.",
-                          [f"- {m['label']} ({m['search']})" for m in main if m["label"] in missing])
+                          [f"- {m['label']} ({m['search']})" for m in main if m["label"] in missing], " or ".join(missing))
     if len({chosen[m["label"]] for m in main}) < len(main):
         raise NotFound("Both halves of that sentence led to the same numbers, so there is nothing to compare.")
 
@@ -348,5 +357,5 @@ def _find(sentence: str, more: str = "") -> dict[str, Any]:
                         "from": h["from"], "to": h["to"], "id": sv, "main": m in main})
     if Counter(df["region"])["other"] == len(df):
         df = df.drop(columns="region")
-    return {"csv": df.to_csv(index=False), "sources": sources, "thing": "US states" if where == "us_states" else "countries", "rows": len(df), "who": cast.pick(want.get("mascot")),
+    return {"csv": df.to_csv(index=False), "sources": sources, "thing": "US states" if where == "us_states" else "countries", "rows": len(df), "who": cast.pick(want.get("mascot")), "restated": want.get("restated") or "",
             "gap": "" if rich else "Income could be behind both sides of this, but the numbers for it did not arrive, so that was not tested. Try again in a minute."}
