@@ -207,7 +207,7 @@ def _runner_up(reading: dict[str, Any], df: pd.DataFrame) -> str:
 
 def _ready(df: pd.DataFrame, c: Claim) -> tuple[pd.DataFrame, Claim]:
     w = prepare(df, c)
-    return w, (replace(c, margin=sensible_margin(w, c.margin)) if c.kind == "same" else c)
+    return w, (replace(c, margin=sensible_margin(w)) if c.kind == "same" else c)
 
 
 _CAUSE = re.compile(r"\b(caus\w*|because|mak(?:es?|ing)|made|due|leads?|led|drives?|drove|results?|thanks|responsible|"
@@ -235,10 +235,9 @@ def _claim(reading: dict[str, Any], df: pd.DataFrame) -> Claim:
     kind, low = reading.get("kind", ""), str(reading.get("low") or "")
     if kind == "top":                # the highest of all has to beat whoever comes second
         kind, low = "difference", _runner_up(reading, df)
-    margin = reading.get("margin")
     return Claim(kind=kind, outcome=reading.get("outcome", ""),
                  predictor=reading.get("predictor", ""), high=str(reading.get("high") or ""),
-                 low=low, margin=abs(float(margin)) if isinstance(margin, (int, float)) else 0.0, direction=-1 if reading.get("direction") == "falls" else 1,
+                 low=low, direction=-1 if reading.get("direction") == "falls" else 1,
                  outcome_yes=str(reading.get("outcome_yes") or ""), unit=unit if unit in df.columns else "")
 
 

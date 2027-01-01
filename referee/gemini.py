@@ -181,7 +181,6 @@ PLAN = {"type": "object", "required": ["problem", "kind", "outcome", "predictor"
     "predictor": {"type": "string", "description": "exact column name of the groups, or of the other measurement"},
     "high": {"type": "string", "description": "difference, same, top: a group value, for difference and top the one said to be higher"},
     "low": {"type": "string", "description": "difference: the group value it is compared with, or empty for everyone else"},
-    "margin": {"type": "number", "description": "same only: the smallest gap, in the outcome's own units, that would matter in real life"},
     "assigned": {"type": "string", "enum": ["yes", "no", "unknown"], "description": "yes only if somebody decided which rows got which value of the predictor, as in an experiment. no for things like species, sex, age, year, place"},
     "direction": {"type": "string", "enum": ["rises", "falls"], "description": "association: what the outcome does as the predictor rises"},
     "unit": {"type": "string", "description": "column naming the independent unit if rows are repeats of it, otherwise empty"},

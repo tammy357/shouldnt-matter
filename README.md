@@ -37,7 +37,7 @@ Gemini never returns a verdict. Code never guesses.
 | "Gentoo penguins have the longest flippers of all" | the group against whichever comes second | |
 | "Longer bills are shallower" | trend between two measurements | the pattern flips inside each species |
 | "The Nile has been steadily shrinking" | trend over time | one sudden drop, told as a steady fall |
-| "These two species weigh the same" | equivalence: is the whole plausible gap too small to matter? | females differ one way, males the other |
+| "These two species weigh the same" | equivalence: is the whole plausible gap smaller than half the usual spread? | females differ one way, males the other |
 | "Growing heavier **makes** flippers longer" | cause words fall unless somebody assigned the groups | |
 
 You can ask your own question of any built-in table, paste a CSV, or link a Google Sheet.

@@ -65,7 +65,7 @@ function key(names) { const k = $("key"); k.textContent = ""; (names || []).forE
 function caption(t) { $("caption").textContent = t || ""; }
 function calmCaption() {
   key();
-  if (base && plot.p.kind === "same") return caption(base.holds ? `${base.n} rows. Any gap smaller than ${many(plot.p.margin)} counts as the same here, and the data rules out a bigger one.` : "");
+  if (base && plot.p.kind === "same") return caption(base.holds ? `${base.n} rows. A gap under ${many(plot.p.margin)}, half the usual spread, counts as the same. The data rules out a bigger one.` : "");
   if (base && base.p != null) caption(base.holds ? `${base.n} rows. If there were nothing going on, luck alone would do this ${luck(base.p)} of the time.` : "");
 }
 async function act(f, b) {
@@ -154,7 +154,7 @@ async function run() {
     if (!d.stands) {
       $("guess").hidden = true; wade.mood("broke", "I can't even stand on that.", 5000);
       status(""); const a = $("answer"); a.textContent = ""; a.hidden = false;
-      a.append(el("p", "truer", "This data does not show that, even before any check."));
+      a.append(el("p", "truer stands", "This data does not show that, even before any check."));
       if (d.plot.kind === "same") a.append(el("p", "why", base.differs ? "There is a clear difference between them." : "No difference shows up, but there is too little data to rule out one that matters. Not finding a difference is not the same as finding there isn't one."));
       else a.append(el("p", "why", base.p < 0.05 ? "The pattern in the data points the other way." : `Luck alone would produce a pattern like this ${luck(base.p)} of the time.`));
       return;

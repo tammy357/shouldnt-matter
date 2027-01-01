@@ -103,12 +103,12 @@ def _p(t: float, dof: float) -> float:
     return float(2 * stdtr(dof, -abs(t))) if dof > 0 and np.isfinite(t) else float("nan")
 
 
-def sensible_margin(w: pd.DataFrame, asked: float = 0.0) -> float:
-    """How big a gap has to be before "the same" is wrong. Gemini may suggest
-    one, but it is kept between a fifth and a half of the usual spread, the
-    range normally called a small to medium difference."""
+def sensible_margin(w: pd.DataFrame) -> float:
+    """How big a gap has to be before "the same" is wrong: half the usual
+    spread, normally called a medium difference. One fixed rule, shown on the
+    page. Gemini has no say in it, because moving it can change the verdict."""
     sd = float(np.sqrt(np.mean([w["_y"][w["_x"] == v].var(ddof=1) for v in (0.0, 1.0)])))
-    return float(f"{np.clip(asked or 0.5 * sd, 0.2 * sd, 0.5 * sd):.2g}")
+    return float(f"{0.5 * sd:.2g}")
 
 
 def _same(y: np.ndarray, x: np.ndarray, c: Claim, block: np.ndarray | None) -> Result:
