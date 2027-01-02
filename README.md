@@ -103,10 +103,27 @@ Gemini alone never caught a pattern that flips inside groups (0 of 4). The app c
 
 Round 1 also showed us where the app was wrong. It accused all four sound shop datasets: each shop had only one display, so no shop could be compared with itself, and the app stopped there instead of counting each shop once. It also missed one trap because Gemini did not ask whether several leaves came from one plant. Both are fixed, and code now asks about repeats itself. And all four of Gemini's wrong accusations came from one sentence, "falling steadily year after year", which can fairly be read as "every single year".
 
-So round 1 is no longer a fair test of this version. Round 2 uses new data that was not looked at while fixing anything, and a clearer sentence for that case.
+So round 1 stopped being a fair test. Round 2 uses new data that was not looked at while fixing anything, and a clearer sentence for that case.
 
 <!-- bench -->
-**Round 2, on new data.** Not run yet.
+**Round 2, on new data.** Run on 1 and 2 January 2027, 48 datasets. Gemini 3.5 Flash-Lite throughout, except one answer from Gemini alone that came from a stand-in model while Google was busy. It was a right answer.
+
+| | misleading sentences caught | sound sentences wrongly accused | right overall |
+|---|---|---|---|
+| The usual significance test | 0 of 24 | 0 of 24 | 24 of 48 |
+| Gemini alone, given the whole table | 11 of 24 | 3 of 24 | 32 of 48 |
+| **This app** | 23 of 24 | 0 of 24 | 47 of 48 |
+
+| what was wrong | Gemini alone caught | app caught | Gemini alone accused the sound twin | app accused the sound twin |
+|---|---|---|---|---|
+| repeats counted as separate | 2 of 4 | 3 of 4 | 0 of 4 | 0 of 4 |
+| one shop carries the average | 1 of 4 | 4 of 4 | 0 of 4 | 0 of 4 |
+| pattern flips inside groups | 0 of 4 | 4 of 4 | 0 of 4 | 0 of 4 |
+| one sudden drop called steady | 4 of 4 | 4 of 4 | 3 of 4 | 0 of 4 |
+| a handful of extreme rows | 0 of 4 | 4 of 4 | 0 of 4 | 0 of 4 |
+| hidden difference called equal | 4 of 4 | 4 of 4 | 0 of 4 | 0 of 4 |
+
+There was no dataset that Gemini alone got right and the app got wrong. The app's one miss was a set of leaves counted as if each came from its own plant. Gemini asked a different question about the plants, and that stopped code from asking its own. We closed that gap after round 2. It can only add a check, but the score above is for the version before it and has not been run again.
 <!-- /bench -->
 
 What this does and does not show: the data is made up so that the right answer is known, and the six kinds of trouble are ones this app was built to find. It says how the two approaches compare on those, not how often real conclusions are wrong, and a larger model asked directly may do better than this one. Labels are settled by a textbook test that knows the catch, not by this app's own engine. Every answer, with its reason, is in `bench/round1.json` and `bench/round2.json`. Run it yourself with `python bench/run.py`.

@@ -790,3 +790,13 @@ def test_shops_that_cannot_be_compared_with_themselves_are_counted_once():
     owed = engine.repeats(sound[0], sound[1], [])
     assert owed[0]["steps"] == [S("average_per", "shop")]                    # asked even if Gemini forgets
     assert engine.repeats(sound[0], sound[1], owed) == []
+
+
+def test_another_question_about_the_plants_does_not_stop_code_counting_them():
+    """Round 2's one miss: Gemini shuffled inside each plant, so nobody counted each plant once."""
+    r = np.random.default_rng(1)
+    t = pd.DataFrame([(f"p{i}", "new" if i > 4 else "old", 20 + (i > 4) * 2 + r.normal()) for i in range(10) for _ in range(6)], columns=["plant", "feed", "cm"])
+    c = Claim("difference", "cm", "feed", "new", "old")
+    w = prepare(t, c)
+    for do, still in (("shuffle_within", 1), ("first_per", 1), ("average_per", 0), ("compare_within", 0)):
+        assert len(engine.repeats(w, c, [{"steps": [S(do, "plant")]}])) == still

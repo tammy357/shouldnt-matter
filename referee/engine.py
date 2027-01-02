@@ -213,7 +213,8 @@ def repeats(w: pd.DataFrame, c: Claim, checks: list[dict[str, Any]]) -> list[dic
     Gemini did not ask about it, code does. The widest such thing counts."""
     if c.kind != "difference":
         return []
-    asked = {s.get("column") for r in checks for s in r.get("steps") or [] if s.get("do") in ("average_per", "first_per", "compare_within", "shuffle_within")}
+    asked = {r["steps"][0].get("column") for r in checks                 # only these two, on their own, settle it
+             if len(r.get("steps") or []) == 1 and r["steps"][0].get("do") in ("average_per", "compare_within")}
     best = None
     for col in w.columns:
         if str(col).startswith("_") or col in (c.outcome, c.predictor) or pd.api.types.is_float_dtype(w[col]):

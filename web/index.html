@@ -19,7 +19,7 @@
 <body>
 <div class="sheet">
   <main class="proof">
-    <div class="masthead"><span class="name">Shouldn't Matter</span><a href="#why">Why we made it</a></div>
+    <div class="masthead"><span class="name">Shouldn't Matter</span><span class="links"><a href="#alone">Why not just ask Gemini?</a> <a href="#why">Why we made it</a></span></div>
     <p class="pitch">A referee for conclusions. Type what you think some data shows. Gemini looks for ways you could be wrong, code tests each one, and the words that don't survive get crossed out.<br><button class="plain" id="tour" type="button">Watch three examples</button></p>
 
     <p class="about" id="about"></p>
@@ -80,6 +80,21 @@
       </form>
     </section>
 
+    <section class="alone" id="alone">
+      <h2>Why not just ask Gemini?</h2>
+      <p>We did. Same Gemini model, same table, same sentence: “Streets with more trees are quieter.” The data is made up, so the right answer is known.</p>
+      <div class="two">
+        <div><h3>Gemini on its own</h3><p class="said" id="aloneSaid">“Comparing the districts, north has the fewest trees and the highest noise level, while south has the most trees and the lowest noise level, supporting the claim that streets with more trees are quieter.”</p><p class="wrong">It was fooled.</p></div>
+        <div><h3>Gemini with code to check it</h3><p>Gemini asks: what if you compare streets only inside the same district? Code does the sum.</p><p class="wrong">It reverses. Inside every district, more trees means more noise.</p></div>
+      </div>
+      <button class="primary" id="aloneGo" type="button">Show me the flip</button>
+      <figure><div class="stage"><canvas id="alonePlot" role="img" aria-label="Trees and noise on each street. Overall the line falls. Inside each district it rises."></canvas></div><figcaption><span id="aloneCap"></span><span class="key" id="aloneKey"></span></figcaption></figure>
+      <h3>On 48 new tables with known answers</h3>
+      <table><thead><tr><th scope="col"><span class="sr">Who judged</span></th><th scope="col">Misleading sentences caught</th><th scope="col">Fair ones wrongly accused</th><th scope="col">Right overall</th></tr></thead>
+      <tbody><tr><th scope="row">The usual significance test</th><td>0 of 24</td><td>0 of 24</td><td>24 of 48</td></tr><tr><th scope="row">Gemini on its own</th><td>11 of 24</td><td>3 of 24</td><td>32 of 48</td></tr><tr class="us"><th scope="row">Gemini with this app</th><td>23 of 24</td><td>0 of 24</td><td>47 of 48</td></tr></tbody></table>
+      <p class="hint">These are kinds of trouble the app was built to find, so this compares the two ways of asking, not every mistake there is. An earlier round scored 43 to 35 and showed us two faults, which we fixed before drawing this new data. <a href="https://github.com/tammy357/shouldnt-matter#does-it-beat-asking-gemini-directly">Both rounds, and every answer</a>.</p>
+    </section>
+
     <section class="how" id="why">
       <h2>Why we made it</h2>
       <p>A chart can be right while the sentence under it is wrong. In 1973 Berkeley admitted a larger share of men than women, yet inside most departments that gap was gone. Anyone reading only the total would have blamed the wrong thing.</p>
@@ -115,5 +130,6 @@
 <script src="/web/wade.js"></script>
 <script src="/web/app.js"></script>
 <script src="/web/talk.js"></script>
+<script src="/web/alone.js"></script>
 </body>
 </html>
